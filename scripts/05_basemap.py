@@ -19,17 +19,17 @@ import network  # noqa: E402
 OUT = ROOT / "web" / "data"
 OUT.mkdir(parents=True, exist_ok=True)
 
-W, S, E, N = 107.50, -7.06, 107.78, -6.77   # a bit wider than the road network
+W, S, E, N = 107.50, -7.14, 107.78, -6.77   # a bit wider than the road network
 INTERVAL = 25
 INDEX_EVERY = 100
 
 
 def contours() -> None:
-    dem = DEM(ROOT / "data" / "dem_S07_E107.tif")
+    dem = DEM(ROOT / "data" / "dem_S07_E107.tif", ROOT / "data" / "dem_S08_E107.tif")
     c0 = int((W - dem.lon0) / dem.dx)
     c1 = int((E - dem.lon0) / dem.dx) + 1
     r0 = int((dem.lat0 - N) / dem.dy)
-    r1 = min(int((dem.lat0 - S) / dem.dy) + 1, dem.height)  # tile ends at -7.0
+    r1 = min(int((dem.lat0 - S) / dem.dy) + 1, dem.height)
     z = gaussian_filter(dem.data[r0:r1, c0:c1].astype(np.float64), sigma=1.6)
     xs = dem.lon0 + (np.arange(c0, c1) + 0.5) * dem.dx
     ys = dem.lat0 - (np.arange(r0, r1) + 0.5) * dem.dy

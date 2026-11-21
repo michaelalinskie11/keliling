@@ -23,36 +23,51 @@ def _decode_chunk(raw: bytes, rows: int, width: int) -> np.ndarray:
     return inter.view(">f4").reshape(rows, width).astype(np.float32)
 
 
+def _read_tile(path):
+    with tifffile.TiffFile(path) as tf:
+        page = tf.pages[0]
+        assert page.compression == 8 and page.predictor == 3, "unexpected DEM encoding"
+        height, width = page.shape
+        dx, dy, _ = page.tags["ModelPixelScaleTag"].value
+        _, _, _, lon0, lat0, _ = page.tags["ModelTiepointTag"].value
+        data = np.empty((height, width), dtype=np.float32)
+        fh = tf.filehandle
+        if page.is_tiled:
+            th, tw = page.tilelength, page.tilewidth
+            per_row = (width + tw - 1) // tw
+            for i, (off, n) in enumerate(zip(page.dataoffsets, page.databytecounts)):
+                fh.seek(off)
+                tile = _decode_chunk(fh.read(n), th, tw)
+                r, c = divmod(i, per_row)
+                r0, c0 = r * th, c * tw
+                h = min(th, height - r0)
+                w = min(tw, width - c0)
+                data[r0:r0 + h, c0:c0 + w] = tile[:h, :w]
+        else:
+            rps = page.rowsperstrip
+            for i, (off, n) in enumerate(zip(page.dataoffsets, page.databytecounts)):
+                fh.seek(off)
+                r0 = i * rps
+                h = min(rps, height - r0)
+                data[r0:r0 + h] = _decode_chunk(fh.read(n), h, width)
+    return data, lon0, lat0, dx, dy
+
+
 class DEM:
-    def __init__(self, path: str | Path):
-        with tifffile.TiffFile(path) as tf:
-            page = tf.pages[0]
-            assert page.compression == 8 and page.predictor == 3, "unexpected DEM encoding"
-            self.height, self.width = page.shape
-            sx, sy, _ = page.tags["ModelPixelScaleTag"].value
-            _, _, _, self.lon0, self.lat0, _ = page.tags["ModelTiepointTag"].value
-            self.dx, self.dy = sx, sy
-            data = np.empty((self.height, self.width), dtype=np.float32)
-            fh = tf.filehandle
-            if page.is_tiled:
-                th, tw = page.tilelength, page.tilewidth
-                per_row = (self.width + tw - 1) // tw
-                for i, (off, n) in enumerate(zip(page.dataoffsets, page.databytecounts)):
-                    fh.seek(off)
-                    tile = _decode_chunk(fh.read(n), th, tw)
-                    r, c = divmod(i, per_row)
-                    r0, c0 = r * th, c * tw
-                    h = min(th, self.height - r0)
-                    w = min(tw, self.width - c0)
-                    data[r0:r0 + h, c0:c0 + w] = tile[:h, :w]
-            else:
-                rps = page.rowsperstrip
-                for i, (off, n) in enumerate(zip(page.dataoffsets, page.databytecounts)):
-                    fh.seek(off)
-                    r0 = i * rps
-                    h = min(rps, self.height - r0)
-                    data[r0:r0 + h] = _decode_chunk(fh.read(n), h, self.width)
-        self.data = data
+    """One tile, or several tiles stacked north to south (same longitude, touching edges)."""
+
+    def __init__(self, *paths: str | Path):
+        tiles = [_read_tile(p) for p in paths]
+        _, self.lon0, self.lat0, self.dx, self.dy = tiles[0]
+        for (d, lon0, lat0, dx, dy), (prev, *_rest) in zip(tiles[1:], tiles):
+            assert abs(lon0 - self.lon0) < 1e-9 and dx == self.dx, "tiles must share a column"
+            assert d.shape[1] == prev.shape[1]
+        top = self.lat0
+        for d, _, lat0, _, _ in tiles:
+            assert abs(lat0 - top) < 1e-6, "tiles must touch"
+            top -= d.shape[0] * self.dy
+        self.data = np.vstack([t[0] for t in tiles])
+        self.height, self.width = self.data.shape
 
     def sample(self, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
         """Bilinear elevation in metres at lon/lat arrays."""

@@ -18,7 +18,7 @@ import loops  # noqa: E402
 import network  # noqa: E402
 
 WEB = ROOT / "web"
-BBOX = (107.53, -7.0, 107.75, -6.79)   # west, south, east, north (DEM covers down to -7.0)
+BBOX = (107.53, -7.10, 107.75, -6.79)   # west, south, east, north
 
 print("loading network ...", flush=True)
 NET = network.load_or_build()

@@ -16,12 +16,12 @@ from dem import DEM  # noqa: E402
 
 GRAPH_IN = ROOT / "data" / "bandung_bike.graphml"
 GRAPH_OUT = ROOT / "data" / "bandung_bike_elev.graphml"
-DEM_PATH = ROOT / "data" / "dem_S07_E107.tif"
+DEM_PATHS = [ROOT / "data" / "dem_S07_E107.tif", ROOT / "data" / "dem_S08_E107.tif"]  # north to south
 
 
 def main() -> None:
     G = ox.load_graphml(GRAPH_IN)
-    dem = DEM(DEM_PATH)
+    dem = DEM(*DEM_PATHS)
 
     ids = list(G.nodes)
     lon = np.array([G.nodes[n]["x"] for n in ids])

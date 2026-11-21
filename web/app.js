@@ -12,6 +12,7 @@ const PLACES = [
   { name: "Cihampelas", lat: -6.8960, lon: 107.6040 },
   { name: "Buah Batu", lat: -6.9480, lon: 107.6330 },
   { name: "Lembang", lat: -6.8123, lon: 107.6181 },
+  { name: "Banjaran", lat: -7.0450, lon: 107.5900 },
 ];
 
 // labels printed on the map itself
@@ -22,11 +23,12 @@ const LABELS = [
   { t: "Cimahi", lat: -6.8720, lon: 107.5420, big: true },
   { t: "Ujungberung", lat: -6.9130, lon: 107.7000 },
   { t: "Bojongsoang", lat: -6.9780, lon: 107.6350 },
+  { t: "Banjaran", lat: -7.0450, lon: 107.5900, big: true },
   { t: "Gasibu", lat: -6.8995, lon: 107.6186 },
   { t: "Stasiun", lat: -6.9143, lon: 107.6025 },
 ];
 
-const BBOX = { w: 107.53, s: -7.0, e: 107.75, n: -6.79 };
+const BBOX = { w: 107.53, s: -7.10, e: 107.75, n: -6.79 };
 
 const state = { start: PLACES[0], km: 25, mode: "balanced", routes: [], sel: 0, busy: false, last: null, pending: null };
 
@@ -119,7 +121,7 @@ const map = new maplibregl.Map({
   zoom: 12.2,
   minZoom: 10,
   maxZoom: 17,
-  maxBounds: [[107.45, -7.08], [107.83, -6.74]],
+  maxBounds: [[107.45, -7.16], [107.83, -6.74]],
   attributionControl: false,
   dragRotate: false,
   pitchWithRotate: false,
@@ -239,7 +241,7 @@ function nearestPlace(lat, lon) {
 
 function setStart(lat, lon, name) {
   if (lon < BBOX.w || lon > BBOX.e || lat < BBOX.s || lat > BBOX.n) {
-    toast("Di luar area yang dicakup (Bandung, Lembang, Cimahi, sampai Bojongsoang).");
+    toast("Di luar area yang dicakup (Bandung, Lembang, Cimahi, sampai Banjaran dan Soreang).");
     startMarker.setLngLat([state.start.lon, state.start.lat]);
     return;
   }

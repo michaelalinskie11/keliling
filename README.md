@@ -27,7 +27,7 @@ python -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
 
 python scripts/01_fetch_network.py     # jalan dari OpenStreetMap (sekali, ~2 menit)
-# unduh tile elevasi Copernicus GLO-30 S07 E107 ke data/dem_S07_E107.tif (lihat bawah)
+# unduh dua tile elevasi Copernicus GLO-30 (S07 dan S08, E107) ke data/ (lihat bawah)
 python scripts/02_add_elevation.py     # elevasi dan kemiringan tiap ruas
 python scripts/03_build_network.py     # bentuk array yang cepat untuk routing
 python scripts/05_basemap.py           # kontur dan lapisan jalan untuk peta
@@ -37,14 +37,15 @@ python scripts/08_gzip_data.py         # kompres JSON peta (host statis tidak me
 python -m http.server 8000 --directory web   # http://127.0.0.1:8000
 ```
 
-Tile elevasi:
+Tile elevasi (S07 untuk -7° ke -6°, S08 untuk -8° ke -7°):
 `https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S07_00_E107_00_DEM/Copernicus_DSM_COG_10_S07_00_E107_00_DEM.tif`
+`https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S08_00_E107_00_DEM/Copernicus_DSM_COG_10_S08_00_E107_00_DEM.tif`
 
 `scripts/04_make_loop.py` menghasilkan rute dari terminal tanpa antarmuka, berguna untuk menguji.
 
 ## Deploy
 
-Situs ini statis: tidak ada server. Mesin rute ada di `web/engine.js` dan berjalan di browser pengunjung lewat Web Worker. Graf jalan dikirim sebagai satu berkas biner terkompresi (`graph.bin.gz`, 7,7 MB), JSON peta dikirim terkompresi (2,5 MB). Satu pencarian selesai dalam 0,1 sampai 0,4 detik.
+Situs ini statis: tidak ada server. Mesin rute ada di `web/engine.js` dan berjalan di browser pengunjung lewat Web Worker. Graf jalan dikirim sebagai satu berkas biner terkompresi (`graph.bin.gz`, 7,0 MB), JSON peta dikirim terkompresi (3,2 MB). Satu pencarian selesai dalam 0,1 sampai 0,4 detik.
 
 Versi pertama memakai server Python (`server.py`, masih ada untuk pengembangan lokal), tapi hosting gratis untuk server makin jarang dan server tidur saat sepi. Memindahkan mesinnya ke browser membuat situs bisa dihosting gratis di mana saja, tanpa jeda menyala.
 
@@ -55,7 +56,7 @@ python scripts/06_stage_space.py    # susun deploy_space/ dan tulis stempel vers
 
 ## Cara kerjanya
 
-**Data.** Jaringan jalan dari OpenStreetMap lewat `osmnx`, sekitar 105 ribu simpul dan 245 ribu ruas, berarah (jalan satu arah dipatuhi). Elevasi dari Copernicus GLO-30 (resolusi 30 m). Kemiringan tiap ruas dihitung dari selisih elevasi kedua ujungnya.
+**Data.** Jaringan jalan dari OpenStreetMap lewat `osmnx`, sekitar 118 ribu simpul dan 275 ribu ruas, berarah (jalan satu arah dipatuhi). Elevasi dari Copernicus GLO-30 (resolusi 30 m). Kemiringan tiap ruas dihitung dari selisih elevasi kedua ujungnya.
 
 **Biaya jalan.** Setiap ruas diberi biaya = panjang × faktor tanjakan × faktor jalan. Tanjakan di atas batas nyaman dihukum secara kuadratik, batasnya berbeda per watak. Faktor jalan gabungan dari: kelas jalan (trunk dan primer paling mahal), permukaan kalau tercatat (tanah dan kerikil, batu), kehalusan (`smoothness`), lalu lintas (banyak lajur, batas kecepatan tinggi di jalan besar), dan jalur sepeda kalau ada. Permukaan hanya tercatat di sekitar 20% ruas, sisanya dianggap sama dengan aspal tapi ditandai "belum diketahui" di antarmuka.
 
@@ -76,7 +77,7 @@ Seberapa berkelok jalan dari titik awal tertentu berbeda-beda, jadi beberapa per
 ## Keterbatasan
 
 - Copernicus GLO-30 adalah model permukaan, bukan model medan. Atap bangunan dan tajuk pohon ikut terbaca, jadi kemiringan di gang sempit atau di bawah pepohonan bisa meleset beberapa persen. Profil dihaluskan sekitar 140 m untuk meredam ini, dan angka "tertinggi" adalah 100 m terjal yang sudah dihaluskan, bukan satu ruas.
-- Area selatan -7,0° (Banjaran dan sekitarnya) di luar tile elevasi, jadi tidak dicakup.
+- Cakupan berhenti di -7,10° (Banjaran dan Soreang masuk; Ciwidey dan Pangalengan tidak) dan di Cimahi sebelah barat. Rute dari titik dekat batas bisa lebih pendek dari yang diminta.
 - Nama jalan mengikuti OpenStreetMap. Banyak jalan di perbukitan tidak bernama di sana; di daftar "Dilewati" ia diberi jenisnya (jalan kecil, jalan tanah, jalur setapak).
 - Bobot jalan adalah penilaian saya, belum diukur. Belum ada data lalu lintas nyata dan kualitas permukaan hanya sebanyak yang dicatat OSM.
 - Perkiraan waktu bukan dari data siapa pun.
