@@ -1,0 +1,106 @@
+# Keliling
+
+Perencana rute sepeda loop untuk Bandung dan sekitarnya. Situs langsung: https://huggingface.co/spaces/michaelalinskie/keliling
+
+![Keliling di layar desktop: rute menanjak 36 km dari Simpang Dago, profil ketinggian dengan tanjakan Kat. 2 dan Kat. 4](docs/desktop.png)
+
+Saya sering bersepeda tanpa tujuan, belok sesuka hati, lalu baru sadar sudah jauh dan tidak tahu jalan pulang atau nama jalan yang barusan dilewati. Google Maps menjawab "lewat mana yang paling cepat", padahal di Bandung jalan tercepat sering berarti tanjakan 15% atau jalan raya yang penuh angkot. Alat ini menjawab pertanyaan yang lain: dari titik ini, dengan jarak sekian, mana lingkaran yang enak dikayuh.
+
+Pilih titik awal, jarak, dan watak rute (santai, sedang, menanjak). Hasilnya tiga lingkaran yang berbeda satu sama lain, lengkap dengan profil ketinggian, kategori tanjakan, komposisi jalan, dan daftar jalan yang dilewati.
+
+## Yang bisa dilakukan
+
+- Tiga rute loop per pencarian, dengan perkiraan waktu, tanjakan, dan arah putaran di peta.
+- Profil ketinggian yang bisa dijelajahi: sepeda mengikuti kursor, tombol "Putar rute" menjalankan seluruh rute.
+- Tanjakan diberi kategori seperti etape Tour de France (Kat. 4 sampai HC).
+- Komposisi tiap rute: berapa persen jalan utama, jalan kecil, dan jalur setapak, juga permukaannya.
+- Titik awal dari klik peta, tanda yang diseret, daftar tempat, atau lokasi GPS.
+- Simpan rute di perangkat, salin tautan yang membuka rute yang sama, unduh GPX (dengan ketinggian).
+- Jalan tanpa internet setelah kunjungan pertama: aplikasi dan data jalan disimpan di browser, peta Atlas digambar sendiri. Hanya lapisan OpenStreetMap yang butuh koneksi.
+
+![Tampilan ponsel](docs/ponsel.png)
+
+## Menjalankan
+
+```
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+
+python scripts/01_fetch_network.py     # jalan dari OpenStreetMap (sekali, ~2 menit)
+# unduh tile elevasi Copernicus GLO-30 S07 E107 ke data/dem_S07_E107.tif (lihat bawah)
+python scripts/02_add_elevation.py     # elevasi dan kemiringan tiap ruas
+python scripts/03_build_network.py     # bentuk array yang cepat untuk routing
+python scripts/05_basemap.py           # kontur dan lapisan jalan untuk peta
+python scripts/07_export_graph.py      # graf untuk mesin di browser
+python scripts/08_gzip_data.py         # kompres JSON peta (host statis tidak mengompres)
+
+python -m http.server 8000 --directory web   # http://127.0.0.1:8000
+```
+
+Tile elevasi:
+`https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S07_00_E107_00_DEM/Copernicus_DSM_COG_10_S07_00_E107_00_DEM.tif`
+
+`scripts/04_make_loop.py` menghasilkan rute dari terminal tanpa antarmuka, berguna untuk menguji.
+
+## Deploy
+
+Situs ini statis: tidak ada server. Mesin rute ada di `web/engine.js` dan berjalan di browser pengunjung lewat Web Worker. Graf jalan dikirim sebagai satu berkas biner terkompresi (`graph.bin.gz`, 7,7 MB), JSON peta dikirim terkompresi (2,5 MB). Satu pencarian selesai dalam 0,1 sampai 0,4 detik.
+
+Versi pertama memakai server Python (`server.py`, masih ada untuk pengembangan lokal), tapi hosting gratis untuk server makin jarang dan server tidur saat sepi. Memindahkan mesinnya ke browser membuat situs bisa dihosting gratis di mana saja, tanpa jeda menyala.
+
+```
+python scripts/06_stage_space.py    # susun deploy_space/ dan tulis stempel versi (build.js)
+# unggah: HfApi().upload_folder('deploy_space', 'michaelalinskie/keliling', repo_type='space')
+```
+
+## Cara kerjanya
+
+**Data.** Jaringan jalan dari OpenStreetMap lewat `osmnx`, sekitar 105 ribu simpul dan 245 ribu ruas, berarah (jalan satu arah dipatuhi). Elevasi dari Copernicus GLO-30 (resolusi 30 m). Kemiringan tiap ruas dihitung dari selisih elevasi kedua ujungnya.
+
+**Biaya jalan.** Setiap ruas diberi biaya = panjang × faktor tanjakan × faktor jalan. Tanjakan di atas batas nyaman dihukum secara kuadratik, batasnya berbeda per watak. Faktor jalan gabungan dari: kelas jalan (trunk dan primer paling mahal), permukaan kalau tercatat (tanah dan kerikil, batu), kehalusan (`smoothness`), lalu lintas (banyak lajur, batas kecepatan tinggi di jalan besar), dan jalur sepeda kalau ada. Permukaan hanya tercatat di sekitar 20% ruas, sisanya dianggap sama dengan aspal tapi ditandai "belum diketahui" di antarmuka.
+
+**Membuat lingkaran.** Dua titik acuan disebar di sekitar titik awal sehingga ketiganya membentuk segitiga dengan keliling kira-kira sama dengan jarak yang diminta. Rute dicari lewat tiga ruas: titik awal ke titik 1, titik 1 ke titik 2, titik 2 pulang. Ruas kedua dan ketiga dikenai penalti kalau memakai jalan yang sudah dilewati, supaya tidak balik lewat jalan yang sama. Puluhan segitiga dengan arah dan bentuk berbeda dicoba, lalu dipilih tiga yang terbaik dan cukup berbeda. Kalau dari titik tertentu tidak ada loop santai sama sekali (Lembang di dataran tingginya), yang ditampilkan watak sedang dan itu diberitahukan.
+
+Seberapa berkelok jalan dari titik awal tertentu berbeda-beda, jadi beberapa percobaan pertama dipakai untuk mengukur rasio jarak jalan terhadap garis lurus, lalu ukuran segitiga untuk kandidat berikutnya disesuaikan.
+
+**Kecepatan.** Pohon jalur terpendek dari dan menuju titik awal dihitung sekali dan dipakai semua kandidat, dan pencarian untuk ruas tengah berhenti begitu tujuannya tercapai. Versi pertama menjalankan pencarian penuh per kandidat dan butuh 20 detik lebih.
+
+**Tanjakan.** Panjang dikali kemiringan rata-rata, dengan ambang Strava: 8.000 untuk Kat. 4 sampai 80.000 untuk HC. Di bawah 400 m atau 3% tidak dihitung.
+
+**Waktu.** Perkiraan waktu memakai pesepeda rekaan: sekitar 26 km/jam di datar, melambat di tanjakan, dan dibatasi 46 km/jam di turunan. Ini placeholder sampai ada model dari rekaman sendiri.
+
+**Offline.** `sw.js` menyimpan aplikasinya, `store.js` menyimpan data jalan di Cache API. Versi data dicatat terpisah dari versi aplikasi, jadi deploy yang hanya mengubah kode tidak membuat pengunjung mengunduh ulang 10 MB.
+
+**Tampilan.** Peta digambar sendiri dari data di atas (kontur 25 m dari DEM, jalan per kelas), bukan tile pihak ketiga. Warnanya diambil dari peloton: kuning jersey, aspal, putih marka, dan merah polkadot jersey raja tanjakan. Huruf tunggal, Archivo. Sepeda dan pesepedanya digambar tangan dalam SVG (`web/bike.js`), lututnya mengikuti pedal lewat IK dua tulang. Versi pertama berwarna krem dengan huruf serif dan aksen merah; itu ternyata persis tampilan bawaan desain buatan AI, jadi dibuang.
+
+## Keterbatasan
+
+- Copernicus GLO-30 adalah model permukaan, bukan model medan. Atap bangunan dan tajuk pohon ikut terbaca, jadi kemiringan di gang sempit atau di bawah pepohonan bisa meleset beberapa persen. Profil dihaluskan sekitar 140 m untuk meredam ini, dan angka "tertinggi" adalah 100 m terjal yang sudah dihaluskan, bukan satu ruas.
+- Area selatan -7,0° (Banjaran dan sekitarnya) di luar tile elevasi, jadi tidak dicakup.
+- Nama jalan mengikuti OpenStreetMap. Banyak jalan di perbukitan tidak bernama di sana; di daftar "Dilewati" ia diberi jenisnya (jalan kecil, jalan tanah, jalur setapak).
+- Bobot jalan adalah penilaian saya, belum diukur. Belum ada data lalu lintas nyata dan kualitas permukaan hanya sebanyak yang dicatat OSM.
+- Perkiraan waktu bukan dari data siapa pun.
+- Rute belum dibandingkan dengan jejak bersepeda sungguhan, jadi belum ada angka akurasi.
+- Tile OpenStreetMap untuk pemakaian ringan saja; kalau situsnya ramai, perlu penyedia lain.
+
+## Rencana
+
+- Rekam beberapa perjalanan sendiri (GPX), lalu latih model kecepatan pribadi: berapa kecepatan saya di tanjakan 6%, dan pakai itu untuk memperkirakan waktu tempuh.
+- Peta "sudah pernah lewat vs belum" dari jejak itu, untuk rute yang mengutamakan jalan baru.
+- Bandingkan rute dengan jejak nyata dan catat angka kemiripannya, lalu setel bobot jalan dari hasilnya.
+- Cocokkan jejak GPS yang melenceng ke jalan sebenarnya (map matching).
+- Uji rute dengan pesepeda lain di Bandung dan catat jalan yang salah.
+
+## Struktur
+
+```
+scripts/   pengunduhan dan pembuatan data, berurutan 01 sampai 08 (06 menyusun folder deploy)
+src/       dem.py (pembaca elevasi), network.py (graf datar dan biaya jalan), loops.py (versi Python)
+web/       situs: index.html, style.css, app.js, engine.js (mesin rute), worker.js,
+           bike.js (sepeda, model kecepatan, pencari tanjakan), store.js dan sw.js (offline),
+           vendor/ (maplibre dan font, disimpan sendiri), data/ (kontur, jalan, graf biner)
+docs/      screenshot untuk README
+server.py  server pengembangan lokal (opsional); situs sendiri tidak membutuhkannya
+```
+
+Data jalan © kontributor OpenStreetMap. Elevasi Copernicus DEM GLO-30 © European Union / ESA. Huruf Archivo (SIL Open Font License). Peta ditampilkan dengan MapLibre GL JS.

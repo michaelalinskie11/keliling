@@ -1,0 +1,487 @@
+/* Keliling routing engine — runs in the browser (Web Worker) or Node.
+ *
+ * Port of src/loops.py. Same idea: two waypoints form a triangle with the start,
+ * legs are cheapest paths under a cost that hates steep climbs and busy roads,
+ * reuse of roads is penalised, many triangles are tried and the best distinct
+ * ones kept. The graph lives in typed arrays (see scripts/07_export_graph.py);
+ * an edge id is its index, edges are sorted by source node (CSR).
+ */
+(function (root) {
+  "use strict";
+
+  const MODES = {
+    easy:     { maxGrade: 4,  hillW: 4,   steep: 6 },
+    balanced: { maxGrade: 6,  hillW: 2,   steep: 8 },
+    climb:    { maxGrade: 10, hillW: 0.8, steep: 12 },
+  };
+  const REUSE_PENALTY = 4;
+
+  /* ------------------------------------------------------------ loading */
+
+  function parse(buffer, names) {
+    const dv = new DataView(buffer);
+    const hlen = dv.getUint32(0, true);
+    const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, hlen)));
+    const base = 4 + hlen;
+    const ctor = { f32: Float32Array, i32: Int32Array, u32: Uint32Array, i16: Int16Array };
+    const G = { n: header.n, m: header.m, names };
+    for (const a of header.arrays) G[a.k] = new ctor[a.t](buffer, base + a.o, a.l);
+
+    // what the file leaves out: source node per edge (from the CSR index) ...
+    {
+      const { n, m, indptr } = G;
+      const src = new Int32Array(m);
+      for (let u = 0; u < n; u++) for (let e = indptr[u]; e < indptr[u + 1]; e++) src[e] = u;
+      G.src = src;
+      // ... the opposite-direction edge (edges are sorted by source, then target, so binary search) ...
+      const rev = new Int32Array(m).fill(-1);
+      for (let e = 0; e < m; e++) {
+        const v = G.dst[e];
+        let lo = indptr[v], hi = indptr[v + 1] - 1;
+        while (lo <= hi) {
+          const mid = (lo + hi) >> 1, t = G.dst[mid];
+          if (t === src[e]) { rev[e] = mid; break; }
+          if (t < src[e]) lo = mid + 1; else hi = mid - 1;
+        }
+      }
+      G.rev = rev;
+      // ... and absolute coordinates, rebuilt from the deltas
+      const gd = G.geomD, geom = new Int32Array(gd.length);
+      for (let e = 0; e < m; e++) {
+        let x = Math.round(G.lon[src[e]] * 1e6), y = Math.round(G.lat[src[e]] * 1e6);
+        for (let p = G.geomOff[e], q = G.geomOff[e + 1]; p < q; p++) {
+          x += gd[2 * p]; y += gd[2 * p + 1];
+          geom[2 * p] = x; geom[2 * p + 1] = y;
+        }
+      }
+      G.geom = geom;
+    }
+
+    // incoming-edge lists, for the tree that runs backwards from the start
+    const { n, m, dst } = G;
+    const rIndptr = new Int32Array(n + 1);
+    for (let e = 0; e < m; e++) rIndptr[dst[e] + 1]++;
+    for (let i = 0; i < n; i++) rIndptr[i + 1] += rIndptr[i];
+    const fill = rIndptr.slice(0, n);
+    const rEdges = new Int32Array(m);
+    for (let e = 0; e < m; e++) rEdges[fill[dst[e]]++] = e;
+    G.rIndptr = rIndptr;
+    G.rEdges = rEdges;
+    G._heap = makeHeap(m + 16);
+    return G;
+  }
+
+  async function loadOnce(baseUrl) {
+    const get = typeof Store !== "undefined" ? Store.get : fetch;
+    const [res, namesRes] = await Promise.all([get(baseUrl + "graph.bin.gz"), get(baseUrl + "names.json")]);
+    if (!res.ok || !namesRes.ok) throw new Error("Data jalan gagal dimuat");
+    const stream = res.body.pipeThrough(new DecompressionStream("gzip"));
+    const buffer = await new Response(stream).arrayBuffer();
+    return parse(buffer, await namesRes.json());
+  }
+
+  // the host redirects the big file to a CDN that is sometimes cold or drops the first request: try again
+  async function load(baseUrl) {
+    let last;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      try { return await loadOnce(baseUrl); }
+      catch (err) { last = err; await new Promise((r) => setTimeout(r, 800 * (attempt + 1))); }
+    }
+    throw new Error(`Data jalan gagal dimuat (${last && last.message ? last.message : last})`);
+  }
+
+  /* --------------------------------------------------------------- heap */
+
+  function makeHeap(cap) {
+    const keys = new Float64Array(cap), vals = new Int32Array(cap);
+    const h = { size: 0, topKey: 0, topVal: 0 };
+    h.clear = () => { h.size = 0; };
+    h.push = (key, val) => {
+      let i = h.size++;
+      while (i > 0) {
+        const p = (i - 1) >> 1;
+        if (keys[p] <= key) break;
+        keys[i] = keys[p]; vals[i] = vals[p];
+        i = p;
+      }
+      keys[i] = key; vals[i] = val;
+    };
+    h.pop = () => {
+      h.topKey = keys[0]; h.topVal = vals[0];
+      const key = keys[--h.size], val = vals[h.size];
+      let i = 0;
+      for (;;) {
+        let c = 2 * i + 1;
+        if (c >= h.size) break;
+        if (c + 1 < h.size && keys[c + 1] < keys[c]) c++;
+        if (keys[c] >= key) break;
+        keys[i] = keys[c]; vals[i] = vals[c];
+        i = c;
+      }
+      keys[i] = key; vals[i] = val;
+    };
+    return h;
+  }
+
+  /* ---------------------------------------------------------- shortest paths */
+
+  // Dijkstra from `source`. reverse=true walks edges backwards (distances *to* source).
+  // pred[v] is the edge that last improved v. Stops early when `target` is settled.
+  function dijkstra(G, cost, source, limit, target, reverse) {
+    const { n, src, dst, indptr, rIndptr, rEdges } = G;
+    const dist = new Float64Array(n).fill(Infinity);
+    const pred = new Int32Array(n).fill(-1);
+    const heap = G._heap;
+    heap.clear();
+    dist[source] = 0;
+    heap.push(0, source);
+    while (heap.size) {
+      heap.pop();
+      const d = heap.topKey, u = heap.topVal;
+      if (d > dist[u]) continue;
+      if (u === target) break;
+      if (!reverse) {
+        for (let e = indptr[u], end = indptr[u + 1]; e < end; e++) {
+          const v = dst[e], nd = d + cost[e];
+          if (nd < dist[v] && nd <= limit) { dist[v] = nd; pred[v] = e; heap.push(nd, v); }
+        }
+      } else {
+        for (let i = rIndptr[u], end = rIndptr[u + 1]; i < end; i++) {
+          const e = rEdges[i], v = src[e], nd = d + cost[e];
+          if (nd < dist[v] && nd <= limit) { dist[v] = nd; pred[v] = e; heap.push(nd, v); }
+        }
+      }
+    }
+    return { dist, pred };
+  }
+
+  function pathForward(G, pred, s, t) {
+    const out = [];
+    while (t !== s) {
+      const e = pred[t];
+      if (e < 0) return null;
+      out.push(e);
+      t = G.src[e];
+    }
+    return out.reverse();
+  }
+
+  function pathBack(G, pred, s, w) {
+    const out = [];
+    let v = w;
+    while (v !== s) {
+      const e = pred[v];
+      if (e < 0) return null;
+      out.push(e);
+      v = G.dst[e];
+    }
+    return out;
+  }
+
+  function shortest(G, cost, a, b, limit) {
+    const { dist, pred } = dijkstra(G, cost, a, limit, b, false);
+    return Number.isFinite(dist[b]) ? pathForward(G, pred, a, b) : null;
+  }
+
+  /* -------------------------------------------------------------- costs */
+
+  function edgeCost(G, mode) {
+    const p = MODES[mode];
+    const cost = new Float64Array(G.m);
+    for (let e = 0; e < G.m; e++) {
+      const g = G.grade[e];
+      const up = g > 0 ? g : 0, down = g < 0 ? -g : 0;
+      const dn = down > 9 ? (down - 9) / 9 : 0;
+      const f = 1 + p.hillW * (up / p.maxGrade) ** 2 + 0.5 * dn * dn;
+      cost[e] = G.length[e] * f * G.road[e];
+    }
+    return cost;
+  }
+
+  function penalise(G, cost, edges) {
+    const c = cost.slice();
+    const done = new Uint8Array(G.m);
+    for (const e of edges) {
+      if (!done[e]) { c[e] *= REUSE_PENALTY; done[e] = 1; }
+      const r = G.rev[e];
+      if (r >= 0 && !done[r]) { c[r] *= REUSE_PENALTY; done[r] = 1; }
+    }
+    return c;
+  }
+
+  /* ----------------------------------------------------------- geometry */
+
+  function nearestNode(G, lon, lat) {
+    const k = Math.cos((lat * Math.PI) / 180);
+    let best = 0, bd = Infinity;
+    for (let i = 0; i < G.n; i++) {
+      const dx = (G.lon[i] - lon) * k, dy = G.lat[i] - lat, d = dx * dx + dy * dy;
+      if (d < bd) { bd = d; best = i; }
+    }
+    return best;
+  }
+
+  function straightM(G, a, b) {
+    const k = Math.cos((G.lat[a] * Math.PI) / 180);
+    return Math.hypot((G.lon[a] - G.lon[b]) * k * 111320, (G.lat[a] - G.lat[b]) * 110540);
+  }
+
+  function waypoint(G, lon0, lat0, bearing, distM) {
+    const dx = (distM * Math.sin(bearing)) / (111320 * Math.cos((lat0 * Math.PI) / 180));
+    const dy = (distM * Math.cos(bearing)) / 110540;
+    return nearestNode(G, lon0 + dx, lat0 + dy);
+  }
+
+  /* --------------------------------------------------------- evaluation */
+
+  // elevation along the route every 20 m, smoothed over ~140 m (the DEM is a
+  // surface model, so roofs and trees must not count as climbing)
+  function profile(G, edges, nodes) {
+    const N = edges.length;
+    const dn = new Float64Array(N + 1);
+    for (let i = 0; i < N; i++) dn[i + 1] = dn[i] + G.length[edges[i]];
+    const total = dn[N], step = 20, count = Math.max(1, Math.ceil(total / step));
+    const d = new Float64Array(count), z = new Float64Array(count);
+    let j = 0;
+    for (let i = 0; i < count; i++) {
+      const x = i * step;
+      while (j < N - 1 && dn[j + 1] < x) j++;
+      const span = dn[j + 1] - dn[j];
+      const t = span > 0 ? Math.min(1, Math.max(0, (x - dn[j]) / span)) : 0;
+      d[i] = x;
+      z[i] = G.elev[nodes[j]] + (G.elev[nodes[j + 1]] - G.elev[nodes[j]]) * t;
+    }
+    const win = 7, pad = 3, sm = new Float64Array(count);
+    for (let i = 0; i < count; i++) {
+      let s = 0;
+      for (let k = -pad; k <= pad; k++) s += z[Math.min(count - 1, Math.max(0, i + k))];
+      sm[i] = s / win;
+    }
+    return { d, z: sm };
+  }
+
+  function nodesOf(G, edges) {
+    const nodes = [G.src[edges[0]]];
+    for (const e of edges) nodes.push(G.dst[e]);
+    return nodes;
+  }
+
+  function undirectedKeys(G, edges) {
+    return edges.map((e) => {
+      const a = G.src[e], b = G.dst[e];
+      return a < b ? a * G.n + b : b * G.n + a;
+    });
+  }
+
+  function evaluate(G, edges, mode, targetM, bearing) {
+    const nodes = nodesOf(G, edges);
+    let total = 0;
+    for (const e of edges) total += G.length[e];
+
+    const { d, z } = profile(G, edges, nodes);
+    let ascent = 0, descent = 0;
+    for (let i = 1; i < z.length; i++) {
+      const dz = z[i] - z[i - 1];
+      if (dz > 0) ascent += dz; else descent -= dz;
+    }
+    // steepest 100 m of the smoothed profile; single-edge grades are too noisy to quote
+    const w = 5;
+    let maxUp = 0;
+    for (let i = 0; i + w < z.length; i++) maxUp = Math.max(maxUp, ((z[i + w] - z[i]) / (w * 20)) * 100);
+
+    const steep = MODES[mode].steep;
+    let steepLen = 0;
+    for (const e of edges) if (G.grade[e] > steep) steepLen += G.length[e];
+
+    const seen = new Set();
+    let overlapLen = 0;
+    const keys = undirectedKeys(G, edges);
+    keys.forEach((k, i) => {
+      if (seen.has(k)) overlapLen += G.length[edges[i]];
+      seen.add(k);
+    });
+
+    const r = {
+      edges, distanceKm: total / 1000, ascent, descent, maxUp,
+      steepShare: steepLen / total, overlap: overlapLen / total, bearing,
+      profile: { d, z }, keys: new Set(keys), score: 0,
+    };
+    const lenErr = Math.abs(total - targetM) / targetM;
+    r.score = 3 * lenErr + 1.6 * r.overlap + 1.2 * r.steepShare;
+    if (mode === "climb") r.score -= 0.35 * Math.min(ascent / ((targetM / 1000) * 30), 1.5);
+    return r;
+  }
+
+  /* ----------------------------------------------------------- generation */
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function generate(G, lon, lat, lengthKm, mode = "balanced", nCandidates = 36, nResults = 3, seed) {
+    const rng = mulberry32(seed ?? Math.floor(Math.random() * 2 ** 32));
+    const uni = (a, b) => a + (b - a) * rng();
+    const cost = edgeCost(G, mode);
+    const s = nearestNode(G, lon, lat);
+    const lon0 = G.lon[s], lat0 = G.lat[s];
+    const target = lengthKm * 1000;
+
+    // trees out of and into the start are computed once and shared by every candidate
+    const fwd = dijkstra(G, cost, s, target * 1.1, -1, false);
+    const bwd = dijkstra(G, cost, s, target * 1.1, -1, true);
+    const limit2 = target * 0.9;
+
+    const plan = (theta, alpha, wobble, detour) => {
+      const r = target / (detour * (2 + 2 * Math.sin(alpha / 2)));
+      const w1 = waypoint(G, lon0, lat0, theta, r * (1 + wobble));
+      const w2 = waypoint(G, lon0, lat0, theta + alpha, r * (1 - wobble));
+      return w1 === w2 || w1 === s || w2 === s ? null : [w1, w2];
+    };
+
+    const via = (w1, w2, penaliseBack) => {
+      if (!Number.isFinite(fwd.dist[w1])) return null;
+      const leg1 = pathForward(G, fwd.pred, s, w1);
+      if (!leg1) return null;
+      const leg2 = shortest(G, penalise(G, cost, leg1), w1, w2, limit2);
+      if (!leg2) return null;
+      let leg3;
+      if (penaliseBack) {
+        leg3 = shortest(G, penalise(G, cost, leg1.concat(leg2)), w2, s, target * 0.7);
+      } else {
+        if (!Number.isFinite(bwd.dist[w2])) return null;
+        leg3 = pathBack(G, bwd.pred, s, w2);
+      }
+      return leg3 ? leg1.concat(leg2, leg3) : null;
+    };
+
+    const offset = uni(0, 2 * Math.PI);
+    const batch = (count, detour, startI, total) => {
+      const out = [];
+      for (let i = 0; i < count; i++) {
+        const theta = offset + (2 * Math.PI * (startI + i)) / total;
+        const alpha = ((uni(50, 85) * Math.PI) / 180) * (rng() < 0.5 ? -1 : 1);
+        const wobble = uni(-0.15, 0.15);
+        const p = plan(theta, alpha, wobble, detour);
+        if (!p) continue;
+        const edges = via(p[0], p[1], false);
+        if (!edges) continue;
+        const straight = straightM(G, s, p[0]) + straightM(G, p[0], p[1]) + straightM(G, p[1], s);
+        out.push({ route: evaluate(G, edges, mode, target, theta), plan: p, straight });
+      }
+      return out;
+    };
+
+    // a few probes first, to learn how winding the roads around this start really are
+    const nProbe = Math.max(8, Math.floor(nCandidates / 3));
+    const probe = batch(nProbe, 1.35, 0, nCandidates);
+    let detour = 1.35;
+    if (probe.length) {
+      const ratios = probe.filter((p) => p.straight > 0).map((p) => (p.route.distanceKm * 1000) / p.straight).sort((a, b) => a - b);
+      if (ratios.length) detour = Math.min(2.2, Math.max(1.15, ratios[Math.floor(ratios.length / 2)]));
+    }
+    const rest = batch(nCandidates - nProbe, detour, nProbe, nCandidates);
+    const found = probe.concat(rest).sort((a, b) => a.route.score - b.route.score);
+
+    // re-route the way home for the best few, this time avoiding the way out
+    const refined = [];
+    found.slice(0, 8).forEach(({ route, plan: p }) => {
+      const edges = via(p[0], p[1], true);
+      const better = edges ? evaluate(G, edges, mode, target, route.bearing) : null;
+      refined.push(better && better.score < route.score ? better : route);
+    });
+    const pool = refined.concat(found.slice(8).map((f) => f.route)).sort((a, b) => a.score - b.score);
+
+    const chosen = [];
+    for (const r of pool) {
+      const ok = chosen.every((c) => {
+        let inter = 0;
+        for (const k of r.keys) if (c.keys.has(k)) inter++;
+        return inter / (r.keys.size + c.keys.size - inter) < 0.45;
+      });
+      if (ok) chosen.push(r);
+      if (chosen.length === nResults) break;
+    }
+    return chosen;
+  }
+
+  /* --------------------------------------------------------- presentation */
+
+  function clean(name) {
+    if (!name) return "jalan tanpa nama";
+    if (name.startsWith("Jalan ")) return "Jl. " + name.slice(6);
+    if (name.startsWith("Gang ")) return "Gg. " + name.slice(5);
+    return name;
+  }
+
+  // an unnamed way is still one of a few kinds, and that is more use to a rider than a bare blank
+  function unnamed(G, e) {
+    if (G.surf[e] === 3) return "jalan tanah, tanpa nama";
+    if (G.cls[e] === 3) return "jalur setapak, tanpa nama";
+    if (G.cls[e] === 2) return "jalan kecil, tanpa nama";
+    return "jalan tanpa nama";
+  }
+
+  // kilometres on each class of road and each surface; "unknown" is most of it and is shown as such
+  function composition(G, edges) {
+    const cls = [0, 0, 0, 0], surf = [0, 0, 0, 0];
+    for (const e of edges) { cls[G.cls[e]] += G.length[e] / 1000; surf[G.surf[e]] += G.length[e] / 1000; }
+    const r2 = (v) => Math.round(v * 100) / 100;
+    return { cls: cls.map(r2), surf: surf.map(r2) };
+  }
+
+  function streetList(G, edges, minM = 120) {
+    const out = [];
+    for (const e of edges) {
+      const raw = G.names[G.name[e]];
+      const nm = raw ? clean(raw) : unnamed(G, e);
+      if (out.length && out[out.length - 1].name === nm) out[out.length - 1].m += G.length[e];
+      else out.push({ name: nm, m: G.length[e] });
+    }
+    // fold tiny connectors into their neighbour so the list reads like directions
+    const folded = [];
+    for (const it of out) {
+      if (it.m < minM && folded.length) folded[folded.length - 1].m += it.m;
+      else folded.push(it);
+    }
+    const merged = [];
+    for (const it of folded) {
+      if (merged.length && merged[merged.length - 1].name === it.name) merged[merged.length - 1].m += it.m;
+      else merged.push(it);
+    }
+    return merged.map((i) => ({ name: i.name, km: Math.round(i.m / 10) / 100 }));
+  }
+
+  function toDict(G, r) {
+    const coords = [];
+    r.edges.forEach((e, idx) => {
+      const a = G.geomOff[e], b = G.geomOff[e + 1];
+      for (let p = a + (idx ? 1 : 0); p < b; p++) coords.push([G.geom[2 * p] / 1e6, G.geom[2 * p + 1] / 1e6]);
+    });
+    const km = [], m = [];
+    for (let i = 0; i < r.profile.d.length; i += 2) {
+      km.push(Math.round(r.profile.d[i]) / 1000);
+      m.push(Math.round(r.profile.z[i] * 10) / 10);
+    }
+    return {
+      distance_km: Math.round(r.distanceKm * 100) / 100,
+      ascent_m: Math.round(r.ascent),
+      descent_m: Math.round(r.descent),
+      max_up_grade: Math.round(r.maxUp * 10) / 10,
+      steep_share: Math.round(r.steepShare * 1000) / 1000,
+      overlap: Math.round(r.overlap * 1000) / 1000,
+      coords,
+      profile: { km, m },
+      streets: streetList(G, r.edges),
+      mix: composition(G, r.edges),
+    };
+  }
+
+  const Engine = { MODES, parse, load, generate, toDict };
+  if (typeof module !== "undefined" && module.exports) module.exports = Engine;
+  else root.Engine = Engine;
+})(typeof self !== "undefined" ? self : globalThis);

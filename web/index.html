@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keliling: rute sepeda loop Bandung</title>
+<meta name="description" content="Perencana rute loop sepeda untuk Bandung dan sekitarnya. Memilih jalan berdasarkan kemiringan, bukan jarak terpendek.">
+<meta name="theme-color" content="#ffd500">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23ffd500'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%232a2b2d' stroke-width='3.5'/%3E%3Ccircle cx='16' cy='7' r='1.8' fill='%23d62828'/%3E%3C/svg%3E">
+<link rel="preload" href="vendor/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="style.css">
+<!-- the host serves HTTP/1.1 with six connections: start the two big jobs first, load small extras later -->
+<script src="build.js"></script>
+<script src="store.js"></script>
+<script>
+  window.graphJob = Store.graph("data/graph/");
+  window.graphJob.catch(() => {});              // the page reports the failure itself
+  window.routeWorker = new Worker("worker.js");
+</script>
+</head>
+<body>
+
+<div class="sheet">
+
+  <aside class="plate">
+    <header class="masthead">
+      <h1>Keliling</h1>
+      <p class="lede">Berangkat tanpa tujuan, pulang lewat jalan lain. Tentukan titik awal dan jarak, alat ini mencarikan lingkaran yang tidak menyiksa.</p>
+      <svg class="vignette" id="vignette" viewBox="0 -8 304 84" aria-hidden="true">
+        <g fill="none" stroke-width="1.2">
+          <path d="M0 88 L34 88 C66 88 84 70 120 66 C148 63 160 68 184 74 C214 82 240 84 270 76 L304 70" stroke="#e0b800"/>
+          <path d="M0 80 L34 80 C66 80 84 62 120 58 C148 55 160 60 184 66 C214 74 240 76 270 68 L304 62" stroke="#e0b800"/>
+          <path d="M0 72 L34 72 C66 72 84 54 120 50 C148 47 160 52 184 58 C214 66 240 68 270 60 L304 54" stroke="#e0b800"/>
+          <path id="road" d="M0 64 L34 64 C66 64 84 46 120 42 C148 39 160 44 184 50 C214 58 240 60 270 52 L304 46" stroke="#2a2b2d" stroke-width="2"/>
+        </g>
+        <path d="M300 46 V26" stroke="#2a2b2d" stroke-width="2"/>
+        <path d="M300 26 L290 30 L300 34 Z" fill="#d62828"/>
+      </svg>
+    </header>
+
+    <div class="body">
+      <form id="form" autocomplete="off">
+        <section class="field">
+          <h2>Mulai dari</h2>
+          <p class="start-line"><span id="startName">Gedung Sate</span></p>
+          <p class="coord" id="startCoord"></p>
+          <p class="chips" id="chips"></p>
+          <p class="hint">Klik peta atau seret tanda untuk memindahkan titik awal.</p>
+        </section>
+
+        <section class="field">
+          <h2>Jarak</h2>
+          <div class="km-row"><output id="kmOut">25</output><span class="unit">km</span></div>
+          <input type="range" id="km" min="8" max="80" step="1" value="25" aria-label="Jarak dalam kilometer">
+          <div class="scale"><span>8</span><span>40</span><span>80</span></div>
+        </section>
+
+        <section class="field">
+          <h2>Watak rute</h2>
+          <div class="modes" role="radiogroup" aria-label="Watak rute">
+            <label><input type="radio" name="mode" value="easy"><span>Santai</span></label>
+            <label><input type="radio" name="mode" value="balanced" checked><span>Sedang</span></label>
+            <label><input type="radio" name="mode" value="climb"><span>Menanjak</span></label>
+          </div>
+          <p class="m-desc" id="modeDesc">Tanjakan boleh, asal tidak lama.</p>
+        </section>
+
+        <button type="submit" id="go">Carikan rute</button>
+      </form>
+
+      <section class="results" id="results" aria-live="polite">
+        <h2>Rute</h2>
+        <p class="empty" id="empty">Belum ada rute. Atur di atas lalu minta dicarikan.</p>
+        <ol class="routes" id="routeList"></ol>
+
+        <div id="detail" hidden>
+          <p class="actions">
+            <button type="button" id="save">Simpan</button>
+            <button type="button" id="share">Salin tautan</button>
+            <button type="button" id="gpx">Unduh GPX</button>
+          </p>
+
+          <h2>Jalan yang dipakai</h2>
+          <div class="mix" id="mix"></div>
+
+          <h2>Tanjakan</h2>
+          <ol class="streets climbs" id="climbs"></ol>
+
+          <h2>Dilewati</h2>
+          <ol class="streets" id="streets"></ol>
+        </div>
+      </section>
+
+      <section class="saved" id="savedBox" hidden>
+        <h2>Tersimpan</h2>
+        <ol class="streets saved-list" id="saved"></ol>
+      </section>
+
+      <footer class="colophon">
+        <p>Jalan dari OpenStreetMap, elevasi dari Copernicus GLO-30. Kemiringan dihitung dari model permukaan 30 m, jadi di gang sempit dan di bawah pepohonan bisa meleset beberapa persen. Perkiraan waktu memakai pesepeda rata-rata, bukan data Anda.</p>
+        <p>Dibuat di Bandung.</p>
+      </footer>
+    </div>
+  </aside>
+
+  <main class="chart">
+    <div id="map" aria-label="Peta"></div>
+    <div class="basemap" role="group" aria-label="Lapisan peta">
+      <button type="button" data-base="atlas" aria-pressed="true">Atlas</button>
+      <button type="button" data-base="osm" aria-pressed="false">OpenStreetMap</button>
+    </div>
+    <p class="credit">© OpenStreetMap, Copernicus DEM</p>
+    <p class="toast" id="toast" hidden></p>
+
+    <section class="profile" id="profile" hidden>
+      <div class="p-head">
+        <h2 id="pTitle">Profil ketinggian</h2>
+        <button type="button" class="p-play" id="play"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 1 L9 5 L2 9 Z"/></svg><span>Putar rute</span></button>
+        <ul class="p-key" aria-label="Warna kemiringan">
+          <li><i style="background:#c3cbc2"></i>landai</li>
+          <li><i style="background:#ffd500"></i>3 sampai 6%</li>
+          <li><i style="background:#f28c28"></i>6 sampai 9%</li>
+          <li><i style="background:#d62828"></i>9 sampai 12%</li>
+          <li><i style="background:#5e1010"></i>di atas 12%</li>
+        </ul>
+        <p class="p-read" id="pRead">&nbsp;</p>
+      </div>
+      <svg id="pSvg" role="img" aria-label="Profil ketinggian rute"></svg>
+    </section>
+  </main>
+
+</div>
+
+<script src="vendor/maplibre-gl.js"></script>
+<script src="bike.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+osmnx>=2.0
+geopandas
+networkx
+numpy<2.3
+pandas==2.2.3   # pandas 3.x ships a DLL that some Windows Application Control policies block
+scipy
+contourpy
+tifffile
+imagecodecs     # only so tifffile can open the DEM; the float predictor is decoded by hand in src/dem.py

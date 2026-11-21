@@ -1,0 +1,14 @@
+# environment
+.venv/
+__pycache__/
+*.pyc
+.claude/
+
+# raw and intermediate data: rebuilt by scripts/01 to 05 (see README)
+/data/
+
+# build output, produced by scripts/06_stage_space.py
+deploy_space/
+
+# uncompressed twins of the .json.gz files the page actually loads
+web/data/*.json
