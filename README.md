@@ -105,3 +105,7 @@ server.py  server pengembangan lokal (opsional); situs sendiri tidak membutuhkan
 ```
 
 Data jalan © kontributor OpenStreetMap. Elevasi Copernicus DEM GLO-30 © European Union / ESA. Huruf Archivo (SIL Open Font License). Peta ditampilkan dengan MapLibre GL JS.
+
+## Lisensi
+
+Kode: MIT (lihat `LICENSE`). Data dan huruf mengikuti lisensi masing-masing, lihat catatan di bawah.
