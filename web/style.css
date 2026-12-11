@@ -286,6 +286,28 @@ input[type=range]:focus-visible { outline: 3px solid var(--merah); outline-offse
 .navigating .credit { bottom: 96px !important; }
 .navigating .maplibregl-ctrl-top-left { display: none; }
 
+/* ---------- report a wrong street ---------- */
+.reporting #map canvas { cursor: crosshair !important; }
+.report-pin { width: 18px; height: 26px; }
+.report-pin::before { content: ""; position: absolute; left: 0; top: 0; width: 18px; height: 18px; border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg); background: var(--merah); border: 2.5px solid var(--aspal); box-sizing: border-box; }
+.report { width: min(440px, calc(100vw - 24px)); border: 2px solid var(--aspal); border-radius: 14px; padding: 20px 22px; background: var(--kertas); color: var(--aspal); }
+.report::backdrop { background: rgba(42, 43, 45, .45); }
+.report h2 { font-size: 21px; font-weight: 850; font-style: italic; font-stretch: 112%; }
+.report-where { color: var(--abu); font-size: 14px; margin-top: 4px; }
+.report fieldset { border: 0; padding: 0; margin: 14px 0 0; display: grid; gap: 6px; }
+.report legend { font-size: 13px; font-weight: 700; margin-bottom: 6px; }
+.report fieldset label { display: flex; gap: 8px; align-items: baseline; font-size: 15px; cursor: pointer; }
+.report input[type="radio"] { accent-color: var(--aspal); }
+.report-text { display: grid; gap: 6px; margin-top: 14px; font-size: 13px; font-weight: 700; }
+.report textarea { font: inherit; font-size: 15px; font-weight: 400; border: 1.5px solid var(--aspal); border-radius: 8px; padding: 8px 10px; resize: vertical; background: #fff; }
+.report-note { font-size: 13px; color: #4a4c4f; margin-top: 12px; line-height: 1.45; }
+.report-status { font-size: 14px; font-weight: 650; color: var(--merah); margin-top: 8px; min-height: 1em; }
+.report-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.report-buttons button { cursor: pointer; border: 1.5px solid var(--aspal); border-radius: 999px; padding: 7px 16px 8px; font-size: 14.5px; font-weight: 700; background: transparent; }
+#reportSend { background: var(--aspal); color: var(--kuning); }
+#reportSend:disabled { opacity: .6; cursor: progress; }
+
 /* ---------- narrow screens ---------- */
 @media (max-width: 860px) {
   .sheet { display: flex; flex-direction: column; height: auto; }

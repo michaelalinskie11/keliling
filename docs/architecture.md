@@ -51,9 +51,12 @@ Ruas diurutkan menurut simpul asal, lalu tujuan. Karena itu `src` bisa dibangun 
 ## Membuat loop
 
 ```
-biaya      = panjang × f_tanjakan × faktor_jalan
+biaya      = panjang × f_tanjakan × faktor_jalan × f_jalan_panjang
 f_tanjakan = 1 + hillW × (naik / maxGrade)² + 0,5 × (max(0, turun − 9) / 9)²
+f_jalan_panjang = 1 + 3 × 800 / (800 + panjang jalan bernama itu)
 ```
+
+`f_jalan_panjang` membuat rute tetap di jalan yang sama dan lebih jarang berbelok (lihat ADR 0007).
 
 1. Pohon Dijkstra maju dan mundur dari titik awal, sekali.
 2. 36 segitiga: dua titik acuan, keliling kira-kira sama dengan jarak yang diminta. Sepertiga pertama dipakai untuk mengukur seberapa berkelok jalan di sekitar titik awal, sisanya disesuaikan.
@@ -78,7 +81,7 @@ Mode bersepeda (`web/nav.js`) memproyeksikan tiap posisi GPS ke garis rute. Penc
 - `tests/js/test_shade.test.js`: graf membawa data keteduhan, dan pilihan teduh benar-benar menaikkan porsi teduh rute.
 - `tests/js/test_directions.test.js`: petunjuk arah berawal di "Berangkat", berakhir di titik awal pada jarak rute, berurutan, dan tidak lebih dari 7 belokan per km.
 - `tests/js/test_astar.test.js`: A* dan Dijkstra menghasilkan biaya yang sama, dan A* memeriksa lebih sedikit simpul.
-- `tests/js/benchmark.test.js`: menghitung simpul yang diproses per kasus. CI gagal kalau median melewati 1,7 juta (sekarang 1,46 juta). Jumlah simpul dipakai sebagai patokan, bukan milidetik, karena kode yang sama di laptop yang sama tercatat 0,2 detik di satu hari dan 1,2 detik di hari lain.
+- `tests/js/benchmark.test.js`: menghitung simpul yang diproses per kasus. CI gagal kalau median melewati 1,7 juta (sekarang 1,40 juta). Jumlah simpul dipakai sebagai patokan, bukan milidetik, karena kode yang sama di laptop yang sama tercatat 0,2 detik di satu hari dan 1,2 detik di hari lain.
 
 ## Struktur
 

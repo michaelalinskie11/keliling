@@ -82,6 +82,7 @@
             <button type="button" id="save">Simpan</button>
             <button type="button" id="share">Salin tautan</button>
             <button type="button" id="gpx">Unduh GPX</button>
+            <button type="button" id="report">Laporkan jalan</button>
           </p>
 
           <details class="steps-box">
@@ -120,6 +121,24 @@
     </div>
     <p class="credit">© OpenStreetMap, Copernicus DEM, FABDEM</p>
     <p class="toast" id="toast" hidden></p>
+
+    <dialog class="report" id="reportDlg" aria-labelledby="reportTitle">
+      <form id="reportForm">
+        <h2 id="reportTitle">Ada yang salah di sini?</h2>
+        <p class="report-where" id="reportWhere"></p>
+        <fieldset id="reportKinds"><legend>Masalahnya</legend></fieldset>
+        <label class="report-text">Keterangan (boleh kosong)
+          <textarea id="reportText" rows="3" maxlength="600" placeholder="Misalnya: portal ditutup jam 9 malam"></textarea>
+        </label>
+        <p class="report-note" id="reportPublic">Laporan ini terbit sebagai catatan publik di OpenStreetMap, tanpa nama Anda, dan bisa dibaca siapa saja. Pemeta sukarela di Bandung yang akan memeriksa dan memperbaiki petanya. Jangan tulis nomor telepon atau data pribadi.</p>
+        <p class="report-note" id="reportIdea" hidden>Saran untuk Keliling dikirim lewat GitHub (perlu akun GitHub). Halamannya akan terbuka dengan isian yang sudah terisi.</p>
+        <p class="report-status" id="reportStatus" aria-live="polite"></p>
+        <div class="report-buttons">
+          <button type="button" id="reportCancel">Batal</button>
+          <button type="submit" id="reportSend">Kirim ke OpenStreetMap</button>
+        </div>
+      </form>
+    </dialog>
 
     <section class="nav" id="navPanel" hidden aria-live="polite">
       <div class="nav-next">
@@ -161,5 +180,6 @@
 <script src="bike.js"></script>
 <script src="app.js"></script>
 <script src="nav.js"></script>
+<script src="report.js"></script>
 </body>
 </html>

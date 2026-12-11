@@ -189,6 +189,7 @@ map.on("load", () => {
 });
 
 map.on("click", (e) => {
+  if (window.Report?.picking()) { Report.picked(e.lngLat); return; }
   if (map.getLayer("route-alt") && map.queryRenderedFeatures(e.point, { layers: ["route-alt"] }).length) return;
   setStart(e.lngLat.lat, e.lngLat.lng);
 });

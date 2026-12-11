@@ -15,6 +15,7 @@ Pilih titik awal, jarak, dan watak rute (santai, sedang, menanjak), dan kalau ma
 - Tanjakan diberi kategori seperti etape Tour de France (Kat. 4 sampai HC).
 - Komposisi tiap rute: berapa persen jalan utama, jalan kecil, dan jalur setapak, juga permukaannya dan berapa persen yang teduh.
 - Pilihan "utamakan jalan teduh", untuk siang hari. Dari lima titik uji, porsi teduh rute naik dari 4–27% menjadi 10–48%.
+- Tombol "Laporkan jalan": tandai tempat yang salah di peta (jalan buntu, portal, jalan rusak, satu arah, nama salah). Laporan dikirim sebagai catatan publik OpenStreetMap, tanpa akun dan tanpa server sendiri, supaya pemeta di Bandung bisa memperbaikinya. Saran untuk Keliling sendiri dikirim lewat GitHub.
 - Petunjuk arah (belok kiri ke Jl. Ciliwung, 0,5 km) dan mode bersepeda: peta mengikuti posisi GPS, menampilkan belokan berikutnya dan jaraknya, memberi tahu kalau keluar rute, bisa bersuara dan bergetar, dan layar dijaga tetap menyala. Tambahkan `?sim` di alamat untuk mencobanya tanpa keluar rumah: posisi digerakkan sendiri dan sekali sengaja melewatkan belokan.
 - Peta tanjakan dan keteduhan seluruh Bandung (`dashboard.html`).
 - Titik awal dari klik peta, tanda yang diseret, daftar tempat, atau lokasi GPS.
@@ -52,7 +53,7 @@ FABDEM V1-2, tile `S07E107` dan `S08E107`, disimpan sebagai `data/fabdem/S07E107
 
 ## Deploy
 
-Situs ini statis: tidak ada server. Mesin rute ada di `web/engine.js` dan berjalan di browser pengunjung lewat Web Worker. Graf jalan dikirim sebagai satu berkas biner terkompresi (`graph.bin.gz`, 7,0 MB), JSON peta dikirim terkompresi (3,2 MB). Satu pencarian memproses sekitar 1,46 juta simpul. Di laptop pengembangan itu antara 0,2 dan 1,2 detik, tergantung kondisi mesin hari itu.
+Situs ini statis: tidak ada server. Mesin rute ada di `web/engine.js` dan berjalan di browser pengunjung lewat Web Worker. Graf jalan dikirim sebagai satu berkas biner terkompresi (`graph.bin.gz`, 7,0 MB), JSON peta dikirim terkompresi (3,2 MB). Satu pencarian memproses sekitar 1,40 juta simpul. Di laptop pengembangan itu antara 0,2 dan 1,2 detik, tergantung kondisi mesin hari itu.
 
 Versi pertama memakai server Python (`server.py`, masih ada untuk pengembangan lokal), tapi hosting gratis untuk server makin jarang dan server tidur saat sepi. Memindahkan mesinnya ke browser membuat situs bisa dihosting gratis di mana saja, tanpa jeda menyala.
 
@@ -64,7 +65,7 @@ python scripts/06_stage_space.py    # susun deploy_space/ dan tulis stempel vers
 ## Dokumen teknis
 
 - [`docs/architecture.md`](docs/architecture.md): alur data, format berkas graf, cara loop dibuat, tes. Mulai dari sini.
-- [`docs/adr/`](docs/adr/): lima keputusan besar dan alasannya (mesin di browser, Dijkstra, biaya tanjakan, segitiga, format biner).
+- [`docs/adr/`](docs/adr/): tujuh keputusan besar dan alasannya (mesin di browser, Dijkstra, biaya tanjakan, segitiga, format biner, FABDEM dan keteduhan, kesinambungan jalan).
 - [`docs/algorithm-comparison.md`](docs/algorithm-comparison.md): Dijkstra dibandingkan A* dan Dijkstra dua arah.
 
 ## Tes
@@ -109,7 +110,7 @@ Seberapa berkelok jalan dari titik awal tertentu berbeda-beda, jadi beberapa per
 - Bobot jalan adalah penilaian saya, belum diukur. Belum ada data lalu lintas nyata dan kualitas permukaan hanya sebanyak yang dicatat OSM.
 - Perkiraan waktu bukan dari data siapa pun.
 - Rute belum dibandingkan dengan jejak bersepeda sungguhan, jadi belum ada angka akurasi.
-- Petunjuk arah dibuat dari bentuk jalan di OSM. Rute di kota rata-rata berbelok 4 sampai 5 kali per km, karena mesin suka memotong lewat jalan kecil. Itu banyak untuk diikuti sambil mengayuh. Saya sempat mencoba memasukkan jumlah belokan ke skor rute, tapi hanya mengurangi sekitar 5% dan jaraknya jadi lebih meleset, jadi belum dipakai.
+- Petunjuk arah dibuat dari bentuk jalan di OSM. Rute di kota rata-rata berbelok 3,5 kali per km (sebelumnya 4,5 sampai 5). Mesin sekarang lebih suka jalan bernama yang panjang, tapi tidak jalan arteri (ADR 0007). Masih banyak untuk diikuti sambil mengayuh.
 - Mode bersepeda baru diuji dengan simulasi, belum di jalan. GPS ponsel di antara gedung bisa meleset 20 sampai 50 m, sedangkan batas "keluar rute" adalah 45 m (atau seakurat GPS saat itu, mana yang lebih besar).
 - Tile OpenStreetMap untuk pemakaian ringan saja; kalau situsnya ramai, perlu penyedia lain.
 
@@ -128,12 +129,12 @@ scripts/   pengunduhan dan pembuatan data, berurutan 01 sampai 08 (06 menyusun f
            parity_fixtures.py (12 kasus test), benchmark.py (benchmark Python)
 src/       dem.py (pembaca elevasi), network.py (graf datar dan biaya jalan), loops.py (versi Python),
            graph_bin.py (loader graf dari graph.bin.gz), benchmark_router.py (Dijkstra instrumented)
-web/       situs: index.html, style.css, app.js, engine.js (mesin rute dan petunjuk arah), worker.js, nav.js (mode bersepeda),
+web/       situs: index.html, style.css, app.js, engine.js (mesin rute dan petunjuk arah), worker.js, nav.js (mode bersepeda), report.js (laporan ke OSM),
            bike.js (sepeda, model kecepatan, pencari tanjakan), store.js dan sw.js (offline),
            dashboard.html (analitik interaktif), vendor/ (maplibre dan font), data/ (kontur, jalan, graf biner)
 tests/     test_graph_bin.py (loader), test_parity.py (Python reproducibility),
            js/ (parity + benchmark via node --test), fixtures/parity.json (12 kasus referensi)
-docs/      architecture.md, adr/ (5 keputusan teknis), algorithm-comparison.md, benchmark-results.json
+docs/      architecture.md, adr/ (7 keputusan teknis), algorithm-comparison.md, benchmark-results.json
 server.py  server pengembangan lokal (opsional); situs sendiri tidak membutuhkannya
 ```
 

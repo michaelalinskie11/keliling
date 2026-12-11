@@ -21,6 +21,9 @@
   // "prefer shade": a street with no shade at all costs this much more than a fully
   // shaded one. Stays >= 1 everywhere, so the A* lower bound still holds.
   const SHADE_W = 2;
+  // street continuity: an edge on a short or unnamed street costs up to 1 + CONT_K
+  // times more than one on a long named street (see streetLength)
+  const CONT_K = 3, CONT_L = 800;
 
   /* ------------------------------------------------------------ loading */
 
@@ -252,8 +255,23 @@
 
   /* -------------------------------------------------------------- costs */
 
+  /* Length in metres of the street each edge belongs to: all edges with the same
+     name added up (each direction counted once). Unnamed edges stand alone. A route
+     that stays on long streets has fewer places where it has to turn. */
+  function streetLength(G) {
+    if (G._street) return G._street;
+    const byName = new Float64Array(G.names.length);
+    for (let e = 0; e < G.m; e++) if (G.names[G.name[e]] && (G.rev[e] < 0 || e < G.rev[e])) byName[G.name[e]] += G.length[e];
+    const out = new Float64Array(G.m);
+    // big roads (trunk, primary) are long and named, but the continuity they offer is not
+    // the kind wanted on a bike: they count as an ordinary street of CONT_L metres
+    for (let e = 0; e < G.m; e++) out[e] = G.cls[e] === 0 ? CONT_L : G.names[G.name[e]] ? byName[G.name[e]] : G.length[e];
+    return (G._street = out);
+  }
+
   function edgeCost(G, mode, shade = false) {
     const p = MODES[mode];
+    const street = CONT_K ? streetLength(G) : null;
     const cost = new Float64Array(G.m);
     const sh = shade && G.shade ? G.shade : null;   // percent, 0..100
     for (let e = 0; e < G.m; e++) {
@@ -262,6 +280,7 @@
       const dn = down > 9 ? (down - 9) / 9 : 0;
       let f = 1 + p.hillW * (up / p.maxGrade) ** 2 + 0.5 * dn * dn;
       if (sh) f *= 1 + SHADE_W * (1 - sh[e] / 100);
+      if (street) f *= 1 + (CONT_K * CONT_L) / (CONT_L + street[e]);
       cost[e] = G.length[e] * f * G.road[e];
     }
     return cost;
@@ -408,7 +427,7 @@
     const target = lengthKm * 1000;
     // search limits are in cost units; shade weighting makes every street dearer,
     // so the limits grow with it or the searches stop short of the waypoints
-    const ls = shade ? 1 + SHADE_W : 1;
+    const ls = (shade ? 1 + SHADE_W : 1) * (1 + CONT_K / 2);
 
     // trees out of and into the start are computed once and shared by every candidate
     const fwd = dijkstra(G, cost, s, target * 1.1 * ls, -1, false);

@@ -30,6 +30,11 @@ MODES = {
 CLIMB_BONUS = 0.8
 LEN_TOLERANCE = 0.12
 
+# street continuity: an edge on a short or unnamed street costs up to 1 + CONT_K times
+# more than one on a long named street, so loops stay on streets and turn less.
+# Big roads count as a street of CONT_L metres, or loops drift onto the arteries.
+CONT_K, CONT_L = 3.0, 800.0
+
 DETOUR = 1.35        # first guess: road distance / straight-line distance
 REUSE_PENALTY = 4.0  # multiplier on edges already ridden in this loop
 
@@ -39,7 +44,25 @@ def edge_cost(net: Network, mode: str) -> np.ndarray:
     up = np.clip(net.grade, 0, None)
     down = np.clip(-net.grade, 0, None)
     f = 1 + p["hill_w"] * (up / p["max_grade"]) ** 2 + 0.5 * (np.clip(down - 9, 0, None) / 9) ** 2
+    f = f * (1 + CONT_K * CONT_L / (CONT_L + street_length(net)))
     return (net.length * f * net.road).astype(np.float64)
+
+
+def street_length(net: Network) -> np.ndarray:
+    """Metres of street each edge belongs to: every edge with the same name added up,
+    each direction once. Unnamed edges stand alone; big roads count as CONT_L."""
+    if getattr(net, "_street", None) is not None:
+        return net._street
+    names = np.asarray(net.names, dtype=object)
+    named = names != ""
+    once = (net.rev < 0) | (np.arange(len(names)) < net.rev)
+    total = {}
+    for nm, ln in zip(names[named & once], net.length[named & once]):
+        total[nm] = total.get(nm, 0.0) + float(ln)
+    out = np.where(named, [total.get(nm, 0.0) for nm in names], net.length).astype(np.float64)
+    out[net.cls == 0] = CONT_L
+    net._street = out
+    return out
 
 
 def _path(pred: np.ndarray, a: int, b: int) -> list[int] | None:
@@ -207,8 +230,9 @@ def generate(net: Network, lon: float, lat: float, length_km: float, mode: str =
     lon0, lat0 = net.lon[s], net.lat[s]
     target_m = length_km * 1000
 
-    trees = _Trees(net, cost, s, limit=target_m * 1.1)
-    limit2 = target_m * 0.9
+    ls = 1 + CONT_K / 2      # continuity makes every street dearer; the search limits grow with it
+    trees = _Trees(net, cost, s, limit=target_m * 1.1 * ls)
+    limit2 = target_m * 0.9 * ls
     offset = rng.uniform(0, 2 * np.pi)
 
     def batch(count, detour, start_i, total):
@@ -243,7 +267,7 @@ def generate(net: Network, lon: float, lat: float, length_km: float, mode: str =
     # re-route the way home for the best few, this time avoiding the way out
     refined: list[Route] = []
     for r, (w1, w2), _ in found[:8]:
-        nodes = _route_via(net, cost, trees, w1, w2, limit2, penalise_back=True, limit3=target_m * 0.7)
+        nodes = _route_via(net, cost, trees, w1, w2, limit2, penalise_back=True, limit3=target_m * 0.7 * ls)
         better = _evaluate(net, nodes, mode, target_m, r.bearing) if nodes else None
         refined.append(better if better is not None and better.score < r.score else r)
     pool = sorted(refined + [t[0] for t in found[8:]], key=lambda r: r.score)
