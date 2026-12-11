@@ -308,9 +308,13 @@ $("shade").addEventListener("change", (e) => setShade(e.target.checked));
 
 /* A link carries what is needed to find the same loops again: start, distance, character, seed,
    which route, and a trailing ",t" when shade was preferred (older links simply lack it). */
+// Trailing letters after the route number: t = shade preferred, and one letter per
+// car-free street that was open (d = CFD Dago, b = Braga), so the same loop comes back.
 function parseHash() {
-  const m = /^#r=(-?[\d.]+),(-?[\d.]+),(\d+),(easy|balanced|climb),(\d+),(\d)(,t)?$/.exec(location.hash);
-  return m ? { lat: +m[1], lon: +m[2], km: +m[3], mode: m[4], seed: +m[5], sel: +m[6], shade: !!m[7] } : null;
+  const m = /^#r=(-?[\d.]+),(-?[\d.]+),(\d+),(easy|balanced|climb),(\d+),(\d)(?:,([a-z]+))?$/.exec(location.hash);
+  if (!m) return null;
+  const flags = m[7] || "";
+  return { lat: +m[1], lon: +m[2], km: +m[3], mode: m[4], seed: +m[5], sel: +m[6], shade: flags.includes("t"), open: flags.replace("t", "") };
 }
 
 /* The routing engine runs in a worker, fully in the browser: no server involved. */
@@ -352,7 +356,7 @@ worker.onmessage = (ev) => {
       setShade(h.shade);
       setStart(h.lat, h.lon);
       map.jumpTo({ center: [h.lon, h.lat] });
-      state.pending = { seed: h.seed, sel: h.sel };
+      state.pending = { seed: h.seed, sel: h.sel, open: h.open };
       $("form").requestSubmit();
     } else if (location.hash === "#cari") $("form").requestSubmit();
     return;
@@ -383,11 +387,14 @@ $("form").addEventListener("submit", async (ev) => {
     // let the button repaint before the worker starts crunching
     const seed = state.pending?.seed ?? Math.floor(Math.random() * 2 ** 31);
     const want = state.pending?.sel ?? 0;
+    // a shared link names the car-free streets it used; otherwise they follow the departure time
+    const open = state.pending?.open !== undefined ? When.byIds(state.pending.open)
+      : When.carFree(When.departure(), (state.km / When.RIDE_KMH) * 3600);
     state.pending = null;
     const shade = !!state.shade;
-    const data = await ask({ type: "generate", lat: state.start.lat, lon: state.start.lon, km: state.km, mode: state.mode, seed, shade });
+    const data = await ask({ type: "generate", lat: state.start.lat, lon: state.start.lon, km: state.km, mode: state.mode, seed, shade, open: When.forEngine(open) });
     if (!data.routes.length) throw new Error("Tidak ketemu rute dari titik ini. Coba jarak lain, atau geser titik awal ke jalan yang lebih besar.");
-    state.last = { lat: state.start.lat, lon: state.start.lon, km: state.km, mode: state.mode, seed, shade };
+    state.last = { lat: state.start.lat, lon: state.start.lon, km: state.km, mode: state.mode, seed, shade, open: open.map((c) => c.id).join("") };
     show(data.routes);
     if (want && want < data.routes.length) select(want);
     if (data.mode !== state.mode) toast("Dari titik ini tidak ada rute santai. Yang ditampilkan watak sedang.");
@@ -499,6 +506,7 @@ function select(i, fit) {
   $("share").onclick = () => shareLink(i);
   $("save").onclick = () => saveRoute(r, i);
   renderMix(r);
+  When.render(r);
   Nav.renderSteps(r, (s) => { stopPlay(); rideTo(s.km); map.easeTo({ center: s.ll, zoom: Math.max(map.getZoom(), 16) }); });
   $("navGo").onclick = () => Nav.start(r);
 
@@ -811,7 +819,7 @@ function renderMix(r) {
 function shareLink(i) {
   const l = state.last;
   if (!l) return;
-  const url = `${location.origin}${location.pathname}#r=${l.lat.toFixed(5)},${l.lon.toFixed(5)},${l.km},${l.mode},${l.seed},${i}${l.shade ? ",t" : ""}`;
+  const url = `${location.origin}${location.pathname}#r=${l.lat.toFixed(5)},${l.lon.toFixed(5)},${l.km},${l.mode},${l.seed},${i}${l.shade || l.open ? "," + (l.shade ? "t" : "") + (l.open || "") : ""}`;
   const done = () => toast("Tautan disalin. Siapa pun yang membukanya mendapat rute yang sama.");
   if (navigator.clipboard?.writeText) navigator.clipboard.writeText(url).then(done, () => window.prompt("Salin tautan ini:", url));
   else window.prompt("Salin tautan ini:", url);
@@ -900,3 +908,5 @@ function toast(msg) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => (t.hidden = true), 5000);
 }
+
+When.init();

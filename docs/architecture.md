@@ -58,6 +58,8 @@ f_jalan_panjang = 1 + 3 × 800 / (800 + panjang jalan bernama itu)
 
 `f_jalan_panjang` membuat rute tetap di jalan yang sama dan lebih jarang berbelok (lihat ADR 0007).
 
+Jalan yang sedang bebas kendaraan (CFD Dago, Braga Beken) dikirim ke mesin sebagai nama jalan, dan kalau perlu dua nama jalan yang memotongnya sebagai batas (`Engine.openEdges`). Selama perjalanan jatuh di jadwalnya, ruas itu memakai faktor jalan 0,7 tanpa `f_jalan_panjang`, sedikit lebih menarik daripada jalur sepeda. Jadwalnya ada di `web/when.js`, dan tautan bagikan menyimpan huruf jalan yang dipakai (`d`, `b`) supaya rutenya bisa dibuat ulang di hari lain.
+
 1. Pohon Dijkstra maju dan mundur dari titik awal, sekali.
 2. 36 segitiga: dua titik acuan, keliling kira-kira sama dengan jarak yang diminta. Sepertiga pertama dipakai untuk mengukur seberapa berkelok jalan di sekitar titik awal, sisanya disesuaikan.
 3. Ruas tengah dan jalan pulang memakai penalti empat kali lipat untuk jalan yang sudah dilewati.
@@ -79,6 +81,7 @@ Mode bersepeda (`web/nav.js`) memproyeksikan tiap posisi GPS ke garis rute. Penc
 - `tests/test_graph_bin.py`: pembaca Python menghasilkan graf yang sama dengan `network.build()`.
 - `tests/test_parity.py` dan `tests/js/test_parity.test.js`: 12 kasus tetap (`tests/fixtures/parity.json`). Karena pembangkit acak di kedua bahasa berbeda, rutenya tidak sama persis. Yang diuji: jumlah rute sama, jarak dalam 12% dari target, dan naik per km sesuai watak.
 - `tests/js/test_shade.test.js`: graf membawa data keteduhan, dan pilihan teduh benar-benar menaikkan porsi teduh rute.
+- `tests/js/test_carfree.test.js`: ruas CFD Dago ditemukan dari nama jalannya (sekitar 1,3 km, hanya di Dago), dan rute memakainya lebih banyak saat bebas kendaraan.
 - `tests/js/test_directions.test.js`: petunjuk arah berawal di "Berangkat", berakhir di titik awal pada jarak rute, berurutan, dan tidak lebih dari 7 belokan per km.
 - `tests/js/test_astar.test.js`: A* dan Dijkstra menghasilkan biaya yang sama, dan A* memeriksa lebih sedikit simpul.
 - `tests/js/benchmark.test.js`: menghitung simpul yang diproses per kasus. CI gagal kalau median melewati 1,7 juta (sekarang 1,40 juta). Jumlah simpul dipakai sebagai patokan, bukan milidetik, karena kode yang sama di laptop yang sama tercatat 0,2 detik di satu hari dan 1,2 detik di hari lain.
@@ -88,7 +91,7 @@ Mode bersepeda (`web/nav.js`) memproyeksikan tiap posisi GPS ke garis rute. Penc
 ```
 src/       network.py, loops.py, dem.py, graph_bin.py, benchmark_router.py
 scripts/   01–08 pipeline data; parity_fixtures.py, benchmark.py, compare_algorithms.py
-web/       index.html, app.js, nav.js, engine.js, worker.js, bike.js, store.js, sw.js, dashboard.html
+web/       index.html, app.js, nav.js, report.js, when.js, engine.js, worker.js, bike.js, store.js, sw.js, dashboard.html
 tests/     tes Python, tests/js/ untuk node --test, fixtures/
 docs/      dokumen ini, adr/, algorithm-comparison.md, hasil benchmark
 ```

@@ -65,6 +65,8 @@
           </div>
           <p class="m-desc" id="modeDesc">Tanjakan boleh, asal tidak lama.</p>
           <label class="toggle"><input type="checkbox" id="shade"><span>Utamakan jalan teduh</span></label>
+          <label class="depart">Berangkat <select id="depart"><option value="">Sekarang</option></select></label>
+          <p class="m-desc t-desc" id="departDesc" hidden></p>
           <p class="m-desc t-desc" id="shadeDesc" hidden>Lewat jalan yang berpohon atau diapit bangunan tinggi. Pohon rindang Bandung kebanyakan di utara, jadi rutenya biasanya lebih menanjak.</p>
         </section>
 
@@ -77,6 +79,11 @@
         <ol class="routes" id="routeList"></ol>
 
         <div id="detail" hidden>
+          <section class="weather" id="weather" hidden aria-live="polite">
+            <h2 id="weatherWhen"></h2>
+            <div id="weatherText"></div>
+            <p class="actions" id="weatherActs"></p>
+          </section>
           <button type="button" class="go-nav" id="navGo">Mulai bersepeda</button>
           <p class="actions">
             <button type="button" id="save">Simpan</button>
@@ -178,6 +185,7 @@
 
 <script src="vendor/maplibre-gl.js"></script>
 <script src="bike.js"></script>
+<script src="when.js"></script>
 <script src="app.js"></script>
 <script src="nav.js"></script>
 <script src="report.js"></script>

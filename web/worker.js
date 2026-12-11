@@ -16,7 +16,7 @@ self.onmessage = async (ev) => {
       const ladder = { easy: ["easy", "balanced"], balanced: ["balanced"], climb: ["climb"] }[m.mode] || [m.mode];
       let routes = [], used = m.mode;
       for (const mode of ladder) {
-        routes = Engine.generate(G, m.lon, m.lat, m.km, mode, 36, 3, m.seed, { shade: !!m.shade }).map((r) => Engine.toDict(G, r));
+        routes = Engine.generate(G, m.lon, m.lat, m.km, mode, 36, 3, m.seed, { shade: !!m.shade, open: m.open }).map((r) => Engine.toDict(G, r));
         used = mode;
         if (routes.length) break;
       }

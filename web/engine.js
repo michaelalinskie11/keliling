@@ -24,6 +24,7 @@
   // street continuity: an edge on a short or unnamed street costs up to 1 + CONT_K
   // times more than one on a long named street (see streetLength)
   const CONT_K = 3, CONT_L = 800;
+  const OPEN_ROAD = 0.7;     // road factor of a street while it is car-free (a cycleway is 0.8)
 
   /* ------------------------------------------------------------ loading */
 
@@ -269,7 +270,37 @@
     return (G._street = out);
   }
 
-  function edgeCost(G, mode, shade = false) {
+  /* Streets closed to motor traffic for a while (car-free day): a list of
+     { street, between: [crossA, crossB] } by OSM name. With `between`, only the
+     stretch from the junction with crossA to the junction with crossB counts;
+     without it, the whole street. Returns the set of edge ids. */
+  function openEdges(G, list) {
+    const out = new Set();
+    if (!list || !list.length) return out;
+    const idOf = new Map(G.names.map((n, i) => [n, i]));
+    for (const c of list) {
+      const id = idOf.get(c.street);
+      if (id === undefined) continue;
+      const mine = [];
+      for (let e = 0; e < G.m; e++) if (G.name[e] === id) mine.push(e);
+      let box = null;
+      if (c.between) {
+        const cross = new Set(c.between.map((n) => idOf.get(n)).filter((x) => x !== undefined));
+        const onStreet = new Set(mine.flatMap((e) => [G.src[e], G.dst[e]]));
+        const lons = [], lats = [];
+        for (let e = 0; e < G.m; e++)
+          if (cross.has(G.name[e])) for (const v of [G.src[e], G.dst[e]]) if (onStreet.has(v)) { lons.push(G.lon[v]); lats.push(G.lat[v]); }
+        if (lons.length < 2) continue;              // the junctions are not in the data: leave it alone
+        const pad = 0.0003;                         // about 30 m
+        box = [Math.min(...lons) - pad, Math.min(...lats) - pad, Math.max(...lons) + pad, Math.max(...lats) + pad];
+      }
+      const inBox = (v) => !box || (G.lon[v] >= box[0] && G.lon[v] <= box[2] && G.lat[v] >= box[1] && G.lat[v] <= box[3]);
+      for (const e of mine) if (inBox(G.src[e]) && inBox(G.dst[e])) out.add(e);
+    }
+    return out;
+  }
+
+  function edgeCost(G, mode, shade = false, open = null) {
     const p = MODES[mode];
     const street = CONT_K ? streetLength(G) : null;
     const cost = new Float64Array(G.m);
@@ -280,6 +311,8 @@
       const dn = down > 9 ? (down - 9) / 9 : 0;
       let f = 1 + p.hillW * (up / p.maxGrade) ** 2 + 0.5 * dn * dn;
       if (sh) f *= 1 + SHADE_W * (1 - sh[e] / 100);
+      // a car-free street rides like a good cycle path, whatever it is on other days
+      if (open && open.has(e)) { cost[e] = G.length[e] * f * OPEN_ROAD; continue; }
       if (street) f *= 1 + (CONT_K * CONT_L) / (CONT_L + street[e]);
       cost[e] = G.length[e] * f * G.road[e];
     }
@@ -421,7 +454,8 @@
     const rng = mulberry32(seed ?? Math.floor(Math.random() * 2 ** 32));
     const uni = (a, b) => a + (b - a) * rng();
     const shade = !!opts.shade;
-    const cost = edgeCost(G, mode, shade);
+    const open = openEdges(G, opts.open);
+    const cost = edgeCost(G, mode, shade, open);
     const s = nearestNode(G, lon, lat);
     const lon0 = G.lon[s], lat0 = G.lat[s];
     const target = lengthKm * 1000;
@@ -503,7 +537,7 @@
         for (const k of r.keys) if (c.keys.has(k)) inter++;
         return inter / (r.keys.size + c.keys.size - inter) < 0.45;
       });
-      if (ok) chosen.push(r);
+      if (ok) { r.openKm = r.edges.reduce((a, e) => a + (open.has(e) ? G.length[e] : 0), 0) / 1000; chosen.push(r); }
       if (chosen.length === nResults) break;
     }
     return chosen;
@@ -681,11 +715,12 @@
       profile: { km, m },
       streets: streetList(G, r.edges),
       steps: directions(G, r.edges),
+      open_km: Math.round((r.openKm || 0) * 100) / 100,
       mix: composition(G, r.edges),
     };
   }
 
-  const Engine = { MODES, parse, load, generate, toDict, directions, shortest, shortestAstar,
+  const Engine = { MODES, parse, load, generate, toDict, directions, openEdges, shortest, shortestAstar,
     get collect() { return collect; }, set collect(v) { collect = v; }, stats };
   if (typeof module !== "undefined" && module.exports) module.exports = Engine;
   else root.Engine = Engine;
