@@ -97,6 +97,12 @@ Sudut: di bawah 25° lurus, 25–50° agak, 50–130° belok, 130–165° tajam,
 
 Mode bersepeda (`web/nav.js`) memproyeksikan tiap posisi GPS ke garis rute. Pencarian dibatasi 150 m di belakang sampai 800 m di depan posisi terakhir, karena loop bisa melewati jalan yang sama dua kali. Kalau tidak ada yang cukup dekat di jendela itu, pencarian diulang di seluruh rute, untuk pengendara yang bergabung lagi di tempat lain. Keluar rute baru diumumkan setelah dua posisi berturut-turut lebih dari 45 m dari garis, supaya satu bacaan GPS yang meloncat tidak memicu peringatan.
 
+## Tampilan 3D
+
+`scripts/09_terrain_tiles.py` mengubah FABDEM menjadi petak PNG 256 px berformat Terrarium (tinggi + 32768 = R·256 + G + B/256), zoom 9 sampai 12, ditulis ke `web/data/terrain/`. Zoom 12 sudah sekitar 38 m per piksel, jadi lebih rapat tidak menambah detail dari model 30 m. Tinggi dibulatkan ke 1 m supaya berkas lebih kecil (0,5 m: 8,7 MB, 1 m: 7,2 MB). Wilayahnya lebih luas dari batas peta, karena kamera yang miring melihat jauh melewati batas itu dan di luar petak tanah akan jatuh ke ketinggian nol seperti tebing.
+
+`web/relief.js` menambahkan sumber `raster-dem`, lapisan bayangan bukit, dan `setTerrain` (dilebihkan 1,5 kali) hanya saat tombol "3D" ditekan. Saat "Putar rute" berjalan dalam 3D, kamera meluncur ke belakang pesepeda lalu mengikutinya setiap bingkai, menghadap titik 350 m di depan dengan arah yang dihaluskan. Durasinya 2,4 detik per km (30 sampai 150 detik), karena 22 detik untuk seluruh rute terlalu cepat dilihat dari dekat. `jumpTo` di MapLibre 4 tidak memperbarui tinggi tanah di tengah layar, sehingga di tanjakan kamera membidik titik yang jauh; tinggi itu diisi sendiri dari medan setiap bingkai.
+
 ## Tes
 
 - `tests/test_graph_bin.py`: pembaca Python menghasilkan graf yang sama dengan `network.build()`.

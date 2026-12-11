@@ -21,6 +21,7 @@ Pilih titik awal, jarak, dan watak rute (santai, sedang, menanjak), dan kalau ma
 - Cuaca selama perjalanan dari Open-Meteo: suhu (disesuaikan dengan ketinggian rute), peluang hujan, saran jam berangkat yang lebih kering, dan tawaran rute teduh kalau terasa di atas 31°C. Prakiraan diambil untuk satu titik tetap di tengah Bandung, jadi lokasi pengguna tidak dikirim ke mana pun.
 - Tombol "Laporkan jalan": tandai tempat yang salah di peta (jalan buntu, portal, jalan rusak, satu arah, nama salah). Laporan dikirim sebagai catatan publik OpenStreetMap, tanpa akun dan tanpa server sendiri, supaya pemeta di Bandung bisa memperbaikinya. Saran untuk Keliling sendiri dikirim lewat GitHub.
 - Petunjuk arah (belok kiri ke Jl. Ciliwung, 0,5 km) dan mode bersepeda: peta mengikuti posisi GPS, menampilkan belokan berikutnya dan jaraknya, memberi tahu kalau keluar rute, bisa bersuara dan bergetar, dan layar dijaga tetap menyala. Tambahkan `?sim` di alamat untuk mencobanya tanpa keluar rumah: posisi digerakkan sendiri dan sekali sengaja melewatkan belokan.
+- Tampilan 3D: tombol "3D" di peta menampilkan bukit dan lembah dari data ketinggian yang sama, dan "Putar rute" berubah menjadi kamera yang terbang di belakang pesepeda sepanjang rute. Data medannya baru diunduh saat tombol ditekan.
 - Peta tanjakan dan keteduhan seluruh Bandung (`dashboard.html`).
 - Titik awal dari klik peta, tanda yang diseret, daftar tempat, atau lokasi GPS.
 - Simpan rute di perangkat, salin tautan yang membuka rute yang sama, unduh GPX (dengan ketinggian).
@@ -29,6 +30,8 @@ Pilih titik awal, jarak, dan watak rute (santai, sedang, menanjak), dan kalau ma
 ![Tampilan ponsel](docs/ponsel.png)
 
 ![Mode bersepeda (simulasi)](docs/navigasi.png)
+
+![Putar rute dalam 3D, di tanjakan menuju Lembang](docs/3d.png)
 
 ## Menjalankan
 
@@ -43,6 +46,7 @@ python scripts/03_build_network.py     # bentuk array yang cepat untuk routing
 python scripts/05_basemap.py           # kontur dan lapisan jalan untuk peta
 python scripts/07_export_graph.py      # graf untuk mesin di browser
 python scripts/08_gzip_data.py         # kompres JSON peta (host statis tidak mengompres)
+python scripts/09_terrain_tiles.py     # petak medan untuk tampilan 3D (7 MB, diunduh sebagian saja)
 
 python -m http.server 8000 --directory web   # http://127.0.0.1:8000
 ```
@@ -117,7 +121,7 @@ Seberapa berkelok jalan dari titik awal tertentu berbeda-beda, jadi beberapa per
 - Petunjuk arah dibuat dari bentuk jalan di OSM. Rute di kota rata-rata berbelok 3,5 kali per km (sebelumnya 4,5 sampai 5). Mesin sekarang lebih suka jalan bernama yang panjang, tapi tidak jalan arteri (ADR 0007). Masih banyak untuk diikuti sambil mengayuh.
 - Pencocokan jejak GPX memakai jarak terdekat (20 m) tanpa melihat arah, jadi jalan kecil yang sejajar rapat dengan jalan yang dilewati kadang ikut tertandai. Diuji dengan jejak buatan (gangguan GPS ±5 m): lebih dari 95% jalan yang dilewati tertandai, kurang dari 10% tanda salah. Belum diuji dengan rekaman Strava sungguhan di antara gedung tinggi.
 - Jadwal CFD diambil dari berita (Desember 2026) dan ditulis di `web/when.js`. Pemkot sudah beberapa kali menghentikan dan memulai lagi CFD, jadi jadwal itu perlu diperbarui dengan tangan. CFD Buah Batu belum dimasukkan karena ruasnya belum jelas dari sumber yang ada.
-- Mode bersepeda baru diuji dengan simulasi, belum di jalan. GPS ponsel di antara gedung bisa meleset 20 sampai 50 m, sedangkan batas "keluar rute" adalah 45 m (atau seakurat GPS saat itu, mana yang lebih besar).
+- Mode bersepeda baru dicoba sekali di jalan (rute ke Lembang, arahnya benar), selebihnya dengan simulasi. GPS ponsel di antara gedung bisa meleset 20 sampai 50 m, sedangkan batas "keluar rute" adalah 45 m (atau seakurat GPS saat itu, mana yang lebih besar).
 - Tile OpenStreetMap untuk pemakaian ringan saja; kalau situsnya ramai, perlu penyedia lain.
 
 ## Rencana

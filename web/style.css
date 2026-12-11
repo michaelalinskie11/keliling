@@ -207,6 +207,10 @@ input[type=range]:focus-visible { outline: 3px solid var(--merah); outline-offse
 .basemap button { all: unset; cursor: pointer; padding: 5px 13px 6px; color: var(--aspal); }
 .basemap button + button { border-left: 2px solid var(--aspal); }
 .basemap button[aria-pressed="true"] { background: var(--aspal); color: var(--kuning); }
+.relief-btn { all: unset; position: absolute; top: 12px; left: 248px; z-index: 2; cursor: pointer; background: #fff; border: 2px solid var(--aspal); border-radius: 999px; padding: 5px 12px 6px; font-size: 13px; font-weight: 650; color: var(--aspal); }
+.relief-btn[aria-pressed="true"] { background: var(--aspal); color: var(--kuning); }
+.relief-btn:focus-visible { outline: 3px solid var(--kuning); outline-offset: 2px; }
+.navigating .relief-btn { display: none !important; }
 .osm-mode .place { display: none; }
 .credit { position: absolute; right: 8px; bottom: 6px; font-size: 11px; color: var(--abu); background: rgba(255,255,255,.85); padding: 0 5px; border-radius: 4px; }
 .chart:has(.profile:not([hidden])) .credit { bottom: calc(var(--prof-h, 200px) + 6px); }

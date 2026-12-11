@@ -3,7 +3,7 @@
 importScripts("build.js");
 
 const SHELL = `keliling-shell-${KELILING.build}`;
-const FILES = ["./", "index.html", "style.css", "app.js", "when.js", "nav.js", "report.js", "tracks.js", "bike.js", "engine.js", "worker.js", "store.js", "build.js",
+const FILES = ["./", "index.html", "style.css", "app.js", "when.js", "nav.js", "report.js", "tracks.js", "relief.js", "bike.js", "engine.js", "worker.js", "store.js", "build.js",
   "dashboard.html", "dashboard.js", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png",
   "vendor/maplibre-gl.js", "vendor/maplibre-gl.css", "vendor/fonts/archivo.woff2", "vendor/fonts/archivo-italic.woff2"];
 

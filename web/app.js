@@ -756,8 +756,10 @@ function frame(now) {
   const g = profileGeom, M = g.route.model;
   const dt = Math.max(0, Math.min(0.1, (now - lastT) / 1000));
   lastT = now;
-  tsim = Math.min(M.total, tsim + dt * (M.total / PLAY_SECONDS));
+  const secs = window.Relief?.on() ? Relief.playSeconds(g.total) : PLAY_SECONDS;
+  tsim = Math.min(M.total, tsim + dt * (M.total / secs));
   pos.d = M.distAtTime(tsim);
+  if (window.Relief?.on()) Relief.follow(lonLatAtKm(g.route, pos.d), lonLatAtKm(g.route, Math.min(g.total, pos.d + 0.35)), dt);
   const grade = M.gradeAt(pos.d), v = M.speed(grade);
   pose.wheel += (v / 26) * 1.7 * 360 * dt;
   const coast = grade < -3;
@@ -780,8 +782,11 @@ function startPlay() {
   else tsim = profileGeom.route.model.timeAt(pos.d);
   playing = true;
   $("play").textContent = "Jeda";
-  lastT = performance.now();
-  raf = requestAnimationFrame(frame);
+  const go = () => { if (!playing) return; lastT = performance.now(); raf = requestAnimationFrame(frame); };
+  if (!window.Relief?.on()) return go();
+  const g = profileGeom;
+  renderRider();
+  Relief.approach(lonLatAtKm(g.route, pos.d), lonLatAtKm(g.route, Math.min(g.total, pos.d + 0.35))).then(go);
 }
 function stopPlay() {
   playing = false;
