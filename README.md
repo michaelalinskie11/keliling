@@ -45,13 +45,29 @@ Tile elevasi (S07 untuk -7° ke -6°, S08 untuk -8° ke -7°):
 
 ## Deploy
 
-Situs ini statis: tidak ada server. Mesin rute ada di `web/engine.js` dan berjalan di browser pengunjung lewat Web Worker. Graf jalan dikirim sebagai satu berkas biner terkompresi (`graph.bin.gz`, 7,0 MB), JSON peta dikirim terkompresi (3,2 MB). Satu pencarian selesai dalam 0,1 sampai 0,4 detik.
+Situs ini statis: tidak ada server. Mesin rute ada di `web/engine.js` dan berjalan di browser pengunjung lewat Web Worker. Graf jalan dikirim sebagai satu berkas biner terkompresi (`graph.bin.gz`, 7,0 MB), JSON peta dikirim terkompresi (3,2 MB). Satu pencarian memproses sekitar 1,35 juta simpul. Di laptop pengembangan itu antara 0,2 dan 1,2 detik, tergantung kondisi mesin hari itu.
 
 Versi pertama memakai server Python (`server.py`, masih ada untuk pengembangan lokal), tapi hosting gratis untuk server makin jarang dan server tidur saat sepi. Memindahkan mesinnya ke browser membuat situs bisa dihosting gratis di mana saja, tanpa jeda menyala.
 
 ```
 python scripts/06_stage_space.py    # susun deploy_space/ dan tulis stempel versi (build.js)
 # unggah: HfApi().upload_folder('deploy_space', 'michaelalinskie/keliling', repo_type='space')
+```
+
+## Dokumen teknis
+
+- [`docs/architecture.md`](docs/architecture.md): alur data, format berkas graf, cara loop dibuat, tes. Mulai dari sini.
+- [`docs/adr/`](docs/adr/): lima keputusan besar dan alasannya (mesin di browser, Dijkstra, biaya tanjakan, segitiga, format biner).
+- [`docs/algorithm-comparison.md`](docs/algorithm-comparison.md): Dijkstra dibandingkan A* dan Dijkstra dua arah.
+
+## Tes
+
+Mesin Python (`src/loops.py`) dan JavaScript (`web/engine.js`) dijalankan pada 12 kasus tetap. Pembangkit acak kedua bahasa berbeda, jadi rutenya tidak identik. Yang diuji: jumlah rute sama, jarak dalam 12% dari target, dan naik per km sesuai watak. Benchmark menghitung simpul yang diproses, bukan milidetik, supaya hasilnya tidak bergantung pada mesin.
+
+```
+.venv\Scripts\python -m pytest tests/test_graph_bin.py tests/test_parity.py
+node --test tests/js/*.test.js
+.venv\Scripts\python scripts\benchmark.py
 ```
 
 ## Cara kerjanya
@@ -96,11 +112,15 @@ Seberapa berkelok jalan dari titik awal tertentu berbeda-beda, jadi beberapa per
 
 ```
 scripts/   pengunduhan dan pembuatan data, berurutan 01 sampai 08 (06 menyusun folder deploy)
-src/       dem.py (pembaca elevasi), network.py (graf datar dan biaya jalan), loops.py (versi Python)
+           parity_fixtures.py (12 kasus test), benchmark.py (benchmark Python)
+src/       dem.py (pembaca elevasi), network.py (graf datar dan biaya jalan), loops.py (versi Python),
+           graph_bin.py (loader graf dari graph.bin.gz), benchmark_router.py (Dijkstra instrumented)
 web/       situs: index.html, style.css, app.js, engine.js (mesin rute), worker.js,
            bike.js (sepeda, model kecepatan, pencari tanjakan), store.js dan sw.js (offline),
-           vendor/ (maplibre dan font, disimpan sendiri), data/ (kontur, jalan, graf biner)
-docs/      screenshot untuk README
+           dashboard.html (analitik interaktif), vendor/ (maplibre dan font), data/ (kontur, jalan, graf biner)
+tests/     test_graph_bin.py (loader), test_parity.py (Python reproducibility),
+           js/ (parity + benchmark via node --test), fixtures/parity.json (12 kasus referensi)
+docs/      architecture.md, adr/ (5 keputusan teknis), algorithm-comparison.md, benchmark-results.json
 server.py  server pengembangan lokal (opsional); situs sendiri tidak membutuhkannya
 ```
 

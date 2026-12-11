@@ -1,0 +1,79 @@
+# Arsitektur Keliling
+
+Catatan untuk yang ingin tahu cara kerjanya tanpa membaca semua kode. Keputusan besar dan alasannya ada di `docs/adr/`.
+
+## Gambaran besar
+
+Keliling tidak punya server. Python hanya dipakai sekali untuk membangun data dari OpenStreetMap dan elevasi Copernicus. Hasilnya berkas statis di `web/`, dan mesin rute berjalan di browser pengunjung, di dalam Web Worker.
+
+```mermaid
+flowchart LR
+    OSM["OpenStreetMap<br/>(Overpass)"] -->|01| GML["bandung_bike.graphml"]
+    DEM["Copernicus GLO-30<br/>tile S07 + S08"] -->|02| GML
+    GML -->|03| PKL["network.pkl<br/>(array numpy)"]
+    PKL -->|05, 08| GEO["roads_*.json.gz<br/>contours.json.gz"]
+    PKL -->|07| BIN["graph.bin.gz<br/>names.json"]
+    BIN --> WORKER["worker.js + engine.js"]
+    GEO --> MAP["MapLibre"]
+    WORKER --> APP["app.js"]
+    MAP --> APP
+```
+
+Angka di panah adalah nomor skrip di `scripts/`. Skrip 06 menyusun folder deploy untuk Hugging Face.
+
+## Data
+
+- **Jalan.** `osmnx` dengan profil sepeda, kotak 107,53–107,75 BT dan 6,79–7,10 LS. Hasilnya 117.786 simpul dan 274.922 ruas berarah, jadi jalan satu arah dipatuhi.
+- **Elevasi.** Dua tile Copernicus GLO-30 yang ditumpuk (`src/dem.py` membacanya tanpa rasterio, karena DLL rasterio diblokir di laptop pengembangan). Kemiringan tiap ruas = selisih elevasi ujung-ujungnya dibagi panjang. Ruas di bawah 25 m dikecilkan kemiringannya, karena DEM 30 m tidak bisa bicara banyak untuk jarak sependek itu.
+- **Faktor jalan** (`src/network.py`). Hasil kali kelas jalan, permukaan, kehalusan, lalu lintas (lajur, batas kecepatan), dan jalur sepeda. Rentangnya 0,8 sampai 5.
+
+## Format `graph.bin.gz`
+
+```
+[uint32 panjang header][header JSON, rata 4 byte][array bertipe ...]
+```
+
+| Array | Tipe | Isi |
+|---|---|---|
+| `lon`, `lat`, `elev` | f32 | per simpul |
+| `indptr` | i32 | indeks CSR, n+1 |
+| `dst` | i32 | simpul tujuan per ruas |
+| `length`, `grade`, `road` | f32 | meter, persen, faktor jalan |
+| `cls`, `surf` | i32 | golongan kelas jalan dan permukaan (0–3) |
+| `name` | u32 | indeks ke `names.json` |
+| `geomOff` | u32 | awal geometri tiap ruas, m+1 |
+| `geomD` | i16 | selisih koordinat (derajat × 1e6) |
+
+Ruas diurutkan menurut simpul asal, lalu tujuan. Karena itu `src` bisa dibangun ulang dari `indptr`, dan ruas kebalikan (`rev`) dicari dengan binary search, jadi keduanya tidak perlu dikirim. Pembacanya ada dua: `Engine.parse` di `web/engine.js` dan `src/graph_bin.py`. Yang kedua membuat Python bisa jalan dari berkas yang sama tanpa mengunduh OSM, dan itulah yang dipakai tes.
+
+## Membuat loop
+
+```
+biaya      = panjang × f_tanjakan × faktor_jalan
+f_tanjakan = 1 + hillW × (naik / maxGrade)² + 0,5 × (max(0, turun − 9) / 9)²
+```
+
+1. Pohon Dijkstra maju dan mundur dari titik awal, sekali.
+2. 36 segitiga: dua titik acuan, keliling kira-kira sama dengan jarak yang diminta. Sepertiga pertama dipakai untuk mengukur seberapa berkelok jalan di sekitar titik awal, sisanya disesuaikan.
+3. Ruas tengah dan jalan pulang memakai penalti empat kali lipat untuk jalan yang sudah dilewati.
+4. Skor = 3 × selisih jarak + 1,6 × tumpang tindih + 1,2 × porsi ruas curam (watak menanjak diberi bonus untuk total naik).
+5. Delapan terbaik dicari ulang jalan pulangnya, lalu tiga dipilih dengan kemiripan Jaccard di bawah 0,45.
+
+Acak dari seed (`mulberry32` di JS, `numpy.default_rng` di Python), jadi tautan bagikan cukup menyimpan seed.
+
+## Tes
+
+- `tests/test_graph_bin.py`: pembaca Python menghasilkan graf yang sama dengan `network.build()`.
+- `tests/test_parity.py` dan `tests/js/test_parity.test.js`: 12 kasus tetap (`tests/fixtures/parity.json`). Karena pembangkit acak di kedua bahasa berbeda, rutenya tidak sama persis. Yang diuji: jumlah rute sama, jarak dalam 12% dari target, dan naik per km sesuai watak.
+- `tests/js/test_astar.test.js`: A* dan Dijkstra menghasilkan biaya yang sama, dan A* memeriksa lebih sedikit simpul.
+- `tests/js/benchmark.test.js`: menghitung simpul yang diproses per kasus. CI gagal kalau median melewati 1,7 juta (sekarang 1,35 juta). Jumlah simpul dipakai sebagai patokan, bukan milidetik, karena kode yang sama di laptop yang sama tercatat 0,2 detik di satu hari dan 1,2 detik di hari lain.
+
+## Struktur
+
+```
+src/       network.py, loops.py, dem.py, graph_bin.py, benchmark_router.py
+scripts/   01–08 pipeline data; parity_fixtures.py, benchmark.py, compare_algorithms.py
+web/       index.html, app.js, engine.js, worker.js, bike.js, store.js, sw.js, dashboard.html
+tests/     tes Python, tests/js/ untuk node --test, fixtures/
+docs/      dokumen ini, adr/, algorithm-comparison.md, hasil benchmark
+```

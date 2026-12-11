@@ -125,6 +125,12 @@
 
   /* ---------------------------------------------------------- shortest paths */
 
+  // opt-in instrumentation: set Engine.collect = true and read Engine.stats
+  // after generate(). Zero overhead when false. Used by the benchmark harness
+  // to count settled nodes, relaxed edges, and heap operations per search.
+  const stats = { settled: 0, relaxed: 0, heapOps: 0, searches: 0 };
+  let collect = false;
+
   // Dijkstra from `source`. reverse=true walks edges backwards (distances *to* source).
   // pred[v] is the edge that last improved v. Stops early when `target` is settled.
   function dijkstra(G, cost, source, limit, target, reverse) {
@@ -135,24 +141,74 @@
     heap.clear();
     dist[source] = 0;
     heap.push(0, source);
+    if (collect) { stats.searches++; stats.heapOps++; }
     while (heap.size) {
       heap.pop();
+      if (collect) stats.heapOps++;
       const d = heap.topKey, u = heap.topVal;
       if (d > dist[u]) continue;
+      if (collect) stats.settled++;
       if (u === target) break;
       if (!reverse) {
         for (let e = indptr[u], end = indptr[u + 1]; e < end; e++) {
           const v = dst[e], nd = d + cost[e];
-          if (nd < dist[v] && nd <= limit) { dist[v] = nd; pred[v] = e; heap.push(nd, v); }
+          if (nd < dist[v] && nd <= limit) {
+            dist[v] = nd; pred[v] = e; heap.push(nd, v);
+            if (collect) { stats.relaxed++; stats.heapOps++; }
+          }
         }
       } else {
         for (let i = rIndptr[u], end = rIndptr[u + 1]; i < end; i++) {
           const e = rEdges[i], v = src[e], nd = d + cost[e];
-          if (nd < dist[v] && nd <= limit) { dist[v] = nd; pred[v] = e; heap.push(nd, v); }
+          if (nd < dist[v] && nd <= limit) {
+            dist[v] = nd; pred[v] = e; heap.push(nd, v);
+            if (collect) { stats.relaxed++; stats.heapOps++; }
+          }
         }
       }
     }
     return { dist, pred };
+  }
+
+  /* A* search. Same CSR walk as dijkstra, but the heap key is dist + h(v).
+     cost = length * hill * road, with hill >= 1 always and length >= the
+     straight line, so straight-line metres times the smallest road factor in
+     the graph (0.8: bike lanes) never overestimates. The path is therefore
+     the same cheapest path dijkstra finds. generate() still uses dijkstra:
+     it needs whole trees from the start, which A* cannot give. */
+  function dijkstraAstar(G, cost, source, target, limit) {
+    const { n, src, dst, indptr } = G;
+    const gScore = new Float64Array(n).fill(Infinity);   // best known dist (g)
+    const pred = new Int32Array(n).fill(-1);
+    const done = new Uint8Array(n);
+    const heap = G._heap;                 // keys are f = g + h, vals are nodes
+    if (G._minRoad === undefined) G._minRoad = G.road.reduce((a, b) => (b < a ? b : a), Infinity);
+    heap.clear();
+    const tlon = G.lon[target], tlat = G.lat[target];
+    const tk = Math.cos((tlat * Math.PI) / 180);
+    const hs = G._minRoad * 0.999;        // 0.1% slack for the flat-earth distance
+    const h = (v) => hs * Math.hypot((G.lon[v] - tlon) * tk * 111320, (G.lat[v] - tlat) * 110540);
+    gScore[source] = 0;
+    heap.push(h(source), source);
+    if (collect) { stats.searches++; stats.heapOps++; }
+    while (heap.size) {
+      heap.pop();
+      if (collect) stats.heapOps++;
+      const u = heap.topVal;
+      if (done[u]) continue;              // stale entry: u was already settled cheaper
+      done[u] = 1;
+      if (collect) stats.settled++;
+      if (u === target) break;
+      for (let e = indptr[u], end = indptr[u + 1]; e < end; e++) {
+        const v = dst[e], nd = gScore[u] + cost[e];
+        if (nd < gScore[v] && nd <= limit) {
+          gScore[v] = nd; pred[v] = e; heap.push(nd + h(v), v);
+          if (collect) { stats.relaxed++; stats.heapOps++; }
+        }
+      }
+    }
+    // dist is gScore so pathForward / Number.isFinite checks still work
+    return { dist: gScore, pred };
   }
 
   function pathForward(G, pred, s, t) {
@@ -180,6 +236,11 @@
 
   function shortest(G, cost, a, b, limit) {
     const { dist, pred } = dijkstra(G, cost, a, limit, b, false);
+    return Number.isFinite(dist[b]) ? pathForward(G, pred, a, b) : null;
+  }
+
+  function shortestAstar(G, cost, a, b, limit) {
+    const { dist, pred } = dijkstraAstar(G, cost, a, b, limit);
     return Number.isFinite(dist[b]) ? pathForward(G, pred, a, b) : null;
   }
 
@@ -481,7 +542,8 @@
     };
   }
 
-  const Engine = { MODES, parse, load, generate, toDict };
+  const Engine = { MODES, parse, load, generate, toDict, shortest, shortestAstar,
+    get collect() { return collect; }, set collect(v) { collect = v; }, stats };
   if (typeof module !== "undefined" && module.exports) module.exports = Engine;
   else root.Engine = Engine;
 })(typeof self !== "undefined" ? self : globalThis);

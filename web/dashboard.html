@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keliling: peta tanjakan Bandung</title>
+<meta name="description" content="Analitik jaringan jalan sepeda Bandung: densitas tanjakan, kualitas jalan, distribusi kelas.">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<style>
+  @font-face { font-family:"Archivo"; font-style:normal; font-weight:100 900; font-stretch:62% 125%; font-display:swap; src:url(vendor/fonts/archivo.woff2) format("woff2"); }
+  :root { --ground:#e3e8e1; --ink:#2a2b2d; --yellow:#ffd500; --red:#d62828; --muted:#6b7268; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height:100%; }
+  body { display:flex; flex-direction:column; margin:0; font-family:"Archivo",system-ui,sans-serif; background:var(--ground); color:var(--ink); }
+  header { padding:24px 32px 8px; }
+  header h1 { margin:0; font-size:1.8rem; font-weight:700; }
+  header p { margin:4px 0 0; color:var(--muted); max-width:60ch; }
+  .wrap { display:grid; grid-template-columns:1fr 360px; flex:1; min-height:0; }
+  #map { width:100%; height:100%; }
+  aside { padding:16px 24px; overflow-y:auto; background:#f4f6f2; border-left:1px solid #cdd4c8; }
+  aside h2 { font-size:.95rem; margin:18px 0 6px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
+  aside .stat { display:flex; justify-content:space-between; padding:4px 0; font-size:.92rem; }
+  aside .stat b { font-variant-numeric:tabular-nums; }
+  canvas.chart { width:100%; height:120px; display:block; margin:6px 0; }
+  .legend { display:flex; gap:4px 14px; flex-wrap:wrap; font-size:.78rem; color:var(--muted); margin:4px 0; }
+  .legend i { display:inline-block; width:12px; height:12px; vertical-align:middle; margin-right:4px; }
+  #loading { padding:40px; text-align:center; color:var(--muted); }
+  .bar-row { display:flex; align-items:center; gap:8px; margin:3px 0; font-size:.85rem; }
+  .bar-row .label { width:112px; flex:none; text-align:right; color:var(--muted); }
+  .bar-row .val { white-space:nowrap; }
+  .bar-row .bar { height:14px; background:var(--yellow); border-radius:2px; min-width:2px; }
+  .bar-row .val { font-variant-numeric:tabular-nums; }
+  a.back { color:var(--ink); text-decoration:underline; }
+  @media (max-width:760px){ html, body { height:auto; } .wrap{grid-template-columns:1fr} #map{height:60vh} }
+</style>
+</head>
+<body>
+<header>
+  <h1>Peta tanjakan Bandung</h1>
+  <p>Setiap ruas jalan yang dipakai <a class="back" href="index.html">Keliling</a> untuk mencari rute, diwarnai menurut kemiringannya. Angka di samping dihitung dari graf yang sama.</p>
+</header>
+
+<div id="loading">Memuat jalan (7 MB, sekali saja; kalau sudah pernah membuka Keliling, diambil dari penyimpanan browser)</div>
+
+<div class="wrap" hidden id="app">
+  <div id="map"></div>
+  <aside>
+    <h2>Jaringan</h2>
+    <div id="netStats"></div>
+
+    <h2>Kemiringan</h2>
+    <canvas class="chart" id="gradeHist"></canvas>
+    <div class="legend">
+      <span><i style="background:#c3cbc2"></i>di bawah 3%</span>
+      <span><i style="background:#ffd500"></i>3 sampai 6%</span>
+      <span><i style="background:#f28c28"></i>6 sampai 9%</span>
+      <span><i style="background:#d62828"></i>9 sampai 12%</span>
+      <span><i style="background:#5e1010"></i>di atas 12%</span>
+    </div>
+
+    <h2>Kelas jalan</h2>
+    <div id="classBars"></div>
+
+    <h2>Permukaan</h2>
+    <div id="surfBars"></div>
+
+    <p style="font-size:.8rem;color:var(--muted);margin:14px 0 4px">Arahkan kursor ke ruas di peta untuk melihat kemiringan dan panjangnya.</p>
+  </aside>
+</div>
+
+<script src="vendor/maplibre-gl.js"></script>
+<script src="build.js"></script>
+<script src="store.js"></script>
+<script src="engine.js"></script>
+<script src="dashboard.js"></script>
+</body>
+</html>

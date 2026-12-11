@@ -1,0 +1,314 @@
+[
+  {
+    "case": "gedung-sate-balanced-25",
+    "results": [
+      {
+        "algo": "baseline_dijkstra",
+        "elapsed_ms": 344.8,
+        "settled": 37094,
+        "relaxed": 40597,
+        "found": true
+      },
+      {
+        "algo": "astar",
+        "elapsed_ms": 217.4,
+        "settled": 13939,
+        "relaxed": 15627,
+        "found": true
+      },
+      {
+        "algo": "bidirectional",
+        "elapsed_ms": 434.2,
+        "settled": 14960,
+        "relaxed": 16680,
+        "found": true
+      }
+    ]
+  },
+  {
+    "case": "alun-alun-balanced-25",
+    "results": [
+      {
+        "algo": "baseline_dijkstra",
+        "elapsed_ms": 348.9,
+        "settled": 37569,
+        "relaxed": 41119,
+        "found": true
+      },
+      {
+        "algo": "astar",
+        "elapsed_ms": 166.5,
+        "settled": 11049,
+        "relaxed": 12389,
+        "found": true
+      },
+      {
+        "algo": "bidirectional",
+        "elapsed_ms": 200.1,
+        "settled": 16294,
+        "relaxed": 18220,
+        "found": true
+      }
+    ]
+  },
+  {
+    "case": "simpang-dago-climb-30",
+    "results": [
+      {
+        "algo": "baseline_dijkstra",
+        "elapsed_ms": 568.4,
+        "settled": 57606,
+        "relaxed": 62514,
+        "found": true
+      },
+      {
+        "algo": "astar",
+        "elapsed_ms": 377.7,
+        "settled": 21885,
+        "relaxed": 24038,
+        "found": true
+      },
+      {
+        "algo": "bidirectional",
+        "elapsed_ms": 401.5,
+        "settled": 21718,
+        "relaxed": 23702,
+        "found": true
+      }
+    ]
+  },
+  {
+    "case": "lembang-easy-20",
+    "results": [
+      {
+        "algo": "baseline_dijkstra",
+        "elapsed_ms": 21.7,
+        "settled": 2426,
+        "relaxed": 2559,
+        "found": false
+      },
+      {
+        "algo": "astar",
+        "elapsed_ms": 84.4,
+        "settled": 2426,
+        "relaxed": 2589,
+        "found": false
+      },
+      {
+        "algo": "bidirectional",
+        "elapsed_ms": 30.7,
+        "settled": 696,
+        "relaxed": 761,
+        "found": false
+      }
+    ]
+  },
+  {
+    "case": "lembang-climb-40",
+    "results": [
+      {
+        "algo": "baseline_dijkstra",
+        "elapsed_ms": 541.0,
+        "settled": 57617,
+        "relaxed": 61788,
+        "found": false
+      },
+      {
+        "algo": "astar",
+        "elapsed_ms": 1197.8,
+        "settled": 57617,
+        "relaxed": 62154,
+        "found": false
+      },
+      {
+        "algo": "bidirectional",
+        "elapsed_ms": 0.3,
+        "settled": 14,
+        "relaxed": 18,
+        "found": false
+      }
+    ]
+  },
+  {
+    "case": "cimahi-edge-balanced-25",
+    "results": [
+      {
+        "algo": "baseline_dijkstra",
+        "elapsed_ms": 277.2,
+        "settled": 29665,
+        "relaxed": 31806,
+        "found": false
+      },
+      {
+        "algo": "astar",
+        "elapsed_ms": 463.1,
+        "settled": 29665,
+        "relaxed": 32028,
+        "found": false
+      },
+      {
+        "algo": "bidirectional",
+        "elapsed_ms": 446.6,
+        "settled": 20092,
+        "relaxed": 21821,
+        "found": false
+      }
+    ]
+  },
+  {
+    "case": "buah-batu-easy-35",
+    "results": [
+      {
+        "algo": "baseline_dijkstra",
+        "elapsed_ms": 589.8,
+        "settled": 60530,
+        "relaxed": 66353,
+        "found": true
+      },
+      {
+        "algo": "astar",
+        "elapsed_ms": 685.6,
+        "settled": 23289,
+        "relaxed": 25913,
+        "found": true
+      },
+      {
+        "algo": "bidirectional",
+        "elapsed_ms": 458.6,
+        "settled": 24307,
+        "relaxed": 27017,
+        "found": true
+      }
+    ]
+  },
+  {
+    "case": "banjaran-balanced-30",
+    "results": [
+      {
+        "algo": "baseline_dijkstra",
+        "elapsed_ms": 344.1,
+        "settled": 39741,
+        "relaxed": 42704,
+        "found": false
+      },
+      {
+        "algo": "astar",
+        "elapsed_ms": 883.7,
+        "settled": 39741,
+        "relaxed": 43010,
+        "found": false
+      },
+      {
+        "algo": "bidirectional",
+        "elapsed_ms": 74.6,
+        "settled": 4598,
+        "relaxed": 4985,
+        "found": false
+      }
+    ]
+  },
+  {
+    "case": "dago-short-10",
+    "results": [
+      {
+        "algo": "baseline_dijkstra",
+        "elapsed_ms": 47.6,
+        "settled": 5775,
+        "relaxed": 6219,
+        "found": false
+      },
+      {
+        "algo": "astar",
+        "elapsed_ms": 89.3,
+        "settled": 5775,
+        "relaxed": 6281,
+        "found": false
+      },
+      {
+        "algo": "bidirectional",
+        "elapsed_ms": 35.3,
+        "settled": 1899,
+        "relaxed": 2190,
+        "found": false
+      }
+    ]
+  },
+  {
+    "case": "cihampelas-long-60",
+    "results": [
+      {
+        "algo": "baseline_dijkstra",
+        "elapsed_ms": 1119.8,
+        "settled": 107231,
+        "relaxed": 115631,
+        "found": false
+      },
+      {
+        "algo": "astar",
+        "elapsed_ms": 2045.1,
+        "settled": 107231,
+        "relaxed": 116515,
+        "found": false
+      },
+      {
+        "algo": "bidirectional",
+        "elapsed_ms": 9.8,
+        "settled": 370,
+        "relaxed": 409,
+        "found": false
+      }
+    ]
+  },
+  {
+    "case": "gasibu-easy-15",
+    "results": [
+      {
+        "algo": "baseline_dijkstra",
+        "elapsed_ms": 117.3,
+        "settled": 10108,
+        "relaxed": 11258,
+        "found": true
+      },
+      {
+        "algo": "astar",
+        "elapsed_ms": 87.8,
+        "settled": 5108,
+        "relaxed": 5862,
+        "found": true
+      },
+      {
+        "algo": "bidirectional",
+        "elapsed_ms": 93.9,
+        "settled": 4933,
+        "relaxed": 5808,
+        "found": true
+      }
+    ]
+  },
+  {
+    "case": "stasiun-climb-22",
+    "results": [
+      {
+        "algo": "baseline_dijkstra",
+        "elapsed_ms": 346.4,
+        "settled": 38712,
+        "relaxed": 42187,
+        "found": true
+      },
+      {
+        "algo": "astar",
+        "elapsed_ms": 197.5,
+        "settled": 11959,
+        "relaxed": 13477,
+        "found": true
+      },
+      {
+        "algo": "bidirectional",
+        "elapsed_ms": 384.1,
+        "settled": 18925,
+        "relaxed": 21011,
+        "found": true
+      }
+    ]
+  }
+]

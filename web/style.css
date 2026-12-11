@@ -189,6 +189,7 @@ input[type=range]:focus-visible { outline: 3px solid var(--merah); outline-offse
 .saved-list li button.del:focus-visible { outline: 3px solid var(--merah); outline-offset: 2px; }
 
 .colophon { margin-top: 4px; font-size: 12.5px; color: var(--abu); display: grid; gap: 8px; max-width: 32em; }
+.colophon a { color: var(--aspal); }
 
 /* ---------- map ---------- */
 .chart { position: relative; display: grid; grid-template-rows: 1fr auto; min-height: 0; min-width: 0; }

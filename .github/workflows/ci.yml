@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  python-tests:
+    name: Python (loader + parity)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest
+      - name: Run tests
+        run: python -m pytest tests/test_graph_bin.py tests/test_parity.py -v
+        # tests skip cleanly if graph.bin.gz is absent, so this never fails
+        # on a checkout that stripped large files
+
+  js-tests:
+    name: Node (parity + benchmark)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run parity + benchmark tests
+        run: node --test tests/js/*.test.js
+        # native test runner, no npm install needed
+
+  benchmark:
+    name: Benchmark (regression check)
+    runs-on: ubuntu-latest
+    needs: [python-tests, js-tests]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Python deps
+        run: |
+          pip install -r requirements.txt
+          pip install pytest
+      - name: Run JS benchmark
+        run: node --test tests/js/benchmark.test.js
+      - name: Run Python benchmark
+        run: python scripts/benchmark.py
+      - name: Report
+        # the budget itself is asserted in tests/js/benchmark.test.js (nodes
+        # settled, not milliseconds: runner speed varies too much for a time limit)
+        run: |
+          node -e "const r=require('./docs/benchmark-results.json').js;console.log('JS median '+r.median_ms+' ms, median settled '+r.median_settled)"
