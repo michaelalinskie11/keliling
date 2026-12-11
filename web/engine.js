@@ -24,7 +24,8 @@
   // street continuity: an edge on a short or unnamed street costs up to 1 + CONT_K
   // times more than one on a long named street (see streetLength)
   const CONT_K = 3, CONT_L = 800;
-  const OPEN_ROAD = 0.7;     // road factor of a street while it is car-free (a cycleway is 0.8)
+  const OPEN_ROAD = 0.7;
+  const FRESH_W = 2;         // an edge already ridden costs this many times more in "new streets" mode     // road factor of a street while it is car-free (a cycleway is 0.8)
 
   /* ------------------------------------------------------------ loading */
 
@@ -270,6 +271,86 @@
     return (G._street = out);
   }
 
+  /* ------------------------------------------------------- ridden streets */
+
+  /* A grid over every edge segment, so a GPS point finds the segments near it without
+     scanning them all. Cells are 0.001 degrees (about 110 m); a segment is listed in
+     every cell its bounding box touches. Items are geometry indices p (the segment from
+     point p to p + 1), with segEdge[p] the edge it belongs to. Built once, on first use. */
+  const CELL = 0.001;
+  function segGrid(G) {
+    if (G._grid) return G._grid;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < G.n; i++) {
+      if (G.lon[i] < x0) x0 = G.lon[i]; if (G.lon[i] > x1) x1 = G.lon[i];
+      if (G.lat[i] < y0) y0 = G.lat[i]; if (G.lat[i] > y1) y1 = G.lat[i];
+    }
+    x0 -= CELL; y0 -= CELL;
+    const nx = Math.ceil((x1 - x0) / CELL) + 2, ny = Math.ceil((y1 - y0) / CELL) + 2;
+    const np = G.geomOff[G.m];
+    const segEdge = new Int32Array(np).fill(-1);
+    // one direction of each street is enough: the match marks both
+    for (let e = 0; e < G.m; e++) {
+      if (G.rev[e] >= 0 && e > G.rev[e]) continue;
+      for (let p = G.geomOff[e]; p < G.geomOff[e + 1] - 1; p++) segEdge[p] = e;
+    }
+    const each = (p, fn) => {
+      const ax = G.geom[2 * p] / 1e6, ay = G.geom[2 * p + 1] / 1e6, bx = G.geom[2 * p + 2] / 1e6, by = G.geom[2 * p + 3] / 1e6;
+      const cx1 = Math.floor((Math.max(ax, bx) - x0) / CELL), cy1 = Math.floor((Math.max(ay, by) - y0) / CELL);
+      for (let cx = Math.floor((Math.min(ax, bx) - x0) / CELL); cx <= cx1; cx++)
+        for (let cy = Math.floor((Math.min(ay, by) - y0) / CELL); cy <= cy1; cy++) fn(cy * nx + cx);
+    };
+    const start = new Int32Array(nx * ny + 1);
+    for (let p = 0; p < np; p++) if (segEdge[p] >= 0) each(p, (c) => start[c + 1]++);
+    for (let c = 0; c < nx * ny; c++) start[c + 1] += start[c];
+    const items = new Int32Array(start[nx * ny]), fill = start.slice(0, nx * ny);
+    for (let p = 0; p < np; p++) if (segEdge[p] >= 0) each(p, (c) => { items[fill[c]++] = p; });
+    return (G._grid = { x0, y0, nx, ny, start, items, segEdge });
+  }
+
+  /* Which streets a set of GPS tracks rode. pts is lon, lat, lon, lat... sampled about
+     every `spacing` metres. Each point counts for the nearest edge within `tol` metres;
+     an edge is ridden once points cover half its length (one point is enough for an
+     edge shorter than two samples). Crossing a street at a junction leaves it unridden.
+     Returns a mask over all edges, both directions marked. */
+  function matchTracks(G, pts, spacing = 10, tol = 20) {
+    const g = segGrid(G), geom = G.geom;
+    const hits = new Uint16Array(G.m);
+    for (let i = 0; i < pts.length; i += 2) {
+      const lon = pts[i], lat = pts[i + 1];
+      const kx = Math.cos((lat * Math.PI) / 180) * 111320, ky = 110540;
+      // only the cells within tol of the point
+      const tx = tol / kx, ty = tol / ky;
+      const cx0 = Math.floor((lon - tx - g.x0) / CELL), cx1 = Math.floor((lon + tx - g.x0) / CELL);
+      const cy0 = Math.floor((lat - ty - g.y0) / CELL), cy1 = Math.floor((lat + ty - g.y0) / CELL);
+      let best = -1, bd = tol * tol;
+      for (let y = cy0; y <= cy1; y++) for (let x = cx0; x <= cx1; x++) {
+        if (x < 0 || y < 0 || x >= g.nx || y >= g.ny) continue;
+        const c = y * g.nx + x;
+        for (let j = g.start[c]; j < g.start[c + 1]; j++) {
+          const p = g.items[j];
+          const ax = (geom[2 * p] / 1e6 - lon) * kx, ay = (geom[2 * p + 1] / 1e6 - lat) * ky;
+          const bx = (geom[2 * p + 2] / 1e6 - lon) * kx, by = (geom[2 * p + 3] / 1e6 - lat) * ky;
+          const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
+          const t = len2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2)) : 0;
+          const ex = ax + t * dx, ey = ay + t * dy, d2 = ex * ex + ey * ey;
+          if (d2 < bd) { bd = d2; best = g.segEdge[p]; }
+        }
+      }
+      if (best >= 0 && hits[best] < 65535) hits[best]++;
+    }
+    const ridden = new Uint8Array(G.m);
+    for (let e = 0; e < G.m; e++) {
+      if (!hits[e]) continue;
+      const len = G.length[e];
+      if (hits[e] * spacing >= 0.5 * len || (len < 2 * spacing && hits[e] >= 1)) {
+        ridden[e] = 1;
+        if (G.rev[e] >= 0) ridden[G.rev[e]] = 1;
+      }
+    }
+    return ridden;
+  }
+
   /* Streets closed to motor traffic for a while (car-free day): a list of
      { street, between: [crossA, crossB] } by OSM name. With `between`, only the
      stretch from the junction with crossA to the junction with crossB counts;
@@ -300,7 +381,7 @@
     return out;
   }
 
-  function edgeCost(G, mode, shade = false, open = null) {
+  function edgeCost(G, mode, shade = false, open = null, ridden = null) {
     const p = MODES[mode];
     const street = CONT_K ? streetLength(G) : null;
     const cost = new Float64Array(G.m);
@@ -311,6 +392,7 @@
       const dn = down > 9 ? (down - 9) / 9 : 0;
       let f = 1 + p.hillW * (up / p.maxGrade) ** 2 + 0.5 * dn * dn;
       if (sh) f *= 1 + SHADE_W * (1 - sh[e] / 100);
+      if (ridden && ridden[e]) f *= FRESH_W;
       // a car-free street rides like a good cycle path, whatever it is on other days
       if (open && open.has(e)) { cost[e] = G.length[e] * f * OPEN_ROAD; continue; }
       if (street) f *= 1 + (CONT_K * CONT_L) / (CONT_L + street[e]);
@@ -394,7 +476,7 @@
     });
   }
 
-  function evaluate(G, edges, mode, targetM, bearing, preferShade = false) {
+  function evaluate(G, edges, mode, targetM, bearing, preferShade = false, ridden = null) {
     const nodes = nodesOf(G, edges);
     let total = 0, shaded = 0;
     for (const e of edges) {
@@ -436,6 +518,12 @@
     r.score = 3 * lenErr + 1.6 * r.overlap + 1.2 * r.steepShare;
     if (mode === "climb") r.score -= CLIMB_BONUS * Math.min(ascent / ((targetM / 1000) * 30), 1.5);
     if (preferShade && r.shadeShare !== null) r.score += 1.5 * (1 - r.shadeShare);
+    if (ridden) {
+      let old = 0;
+      for (const e of edges) if (ridden[e]) old += G.length[e];
+      r.freshShare = 1 - old / total;
+      r.score += 1.5 * (1 - r.freshShare);
+    }
     return r;
   }
 
@@ -455,13 +543,14 @@
     const uni = (a, b) => a + (b - a) * rng();
     const shade = !!opts.shade;
     const open = openEdges(G, opts.open);
-    const cost = edgeCost(G, mode, shade, open);
+    const ridden = opts.ridden || null;
+    const cost = edgeCost(G, mode, shade, open, ridden);
     const s = nearestNode(G, lon, lat);
     const lon0 = G.lon[s], lat0 = G.lat[s];
     const target = lengthKm * 1000;
     // search limits are in cost units; shade weighting makes every street dearer,
     // so the limits grow with it or the searches stop short of the waypoints
-    const ls = (shade ? 1 + SHADE_W : 1) * (1 + CONT_K / 2);
+    const ls = (shade ? 1 + SHADE_W : 1) * (1 + CONT_K / 2) * (ridden ? FRESH_W : 1);
 
     // trees out of and into the start are computed once and shared by every candidate
     const fwd = dijkstra(G, cost, s, target * 1.1 * ls, -1, false);
@@ -503,7 +592,7 @@
         const edges = via(p[0], p[1], false);
         if (!edges) continue;
         const straight = straightM(G, s, p[0]) + straightM(G, p[0], p[1]) + straightM(G, p[1], s);
-        out.push({ route: evaluate(G, edges, mode, target, theta, shade), plan: p, straight });
+        out.push({ route: evaluate(G, edges, mode, target, theta, shade, ridden), plan: p, straight });
       }
       return out;
     };
@@ -523,7 +612,7 @@
     const refined = [];
     found.slice(0, 8).forEach(({ route, plan: p }) => {
       const edges = via(p[0], p[1], true);
-      const better = edges ? evaluate(G, edges, mode, target, route.bearing, shade) : null;
+      const better = edges ? evaluate(G, edges, mode, target, route.bearing, shade, ridden) : null;
       refined.push(better && better.score < route.score ? better : route);
     });
     const sorted = refined.concat(found.slice(8).map((f) => f.route)).sort((a, b) => a.score - b.score);
@@ -716,11 +805,12 @@
       streets: streetList(G, r.edges),
       steps: directions(G, r.edges),
       open_km: Math.round((r.openKm || 0) * 100) / 100,
+      fresh_share: r.freshShare === undefined ? null : Math.round(r.freshShare * 1000) / 1000,
       mix: composition(G, r.edges),
     };
   }
 
-  const Engine = { MODES, parse, load, generate, toDict, directions, openEdges, shortest, shortestAstar,
+  const Engine = { MODES, parse, load, generate, toDict, directions, openEdges, matchTracks, shortest, shortestAstar,
     get collect() { return collect; }, set collect(v) { collect = v; }, stats };
   if (typeof module !== "undefined" && module.exports) module.exports = Engine;
   else root.Engine = Engine;

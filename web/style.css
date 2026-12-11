@@ -241,6 +241,12 @@ input[type=range]:focus-visible { outline: 3px solid var(--merah); outline-offse
 #pSvg .cat { fill: var(--merah); font-weight: 850; }
 #pSvg .dotnum { fill: #fff; font-weight: 850; font-size: 9px; }
 
+/* ---------- own tracks ---------- */
+.fresh-row { display: flex; gap: 14px; margin-top: 6px; }
+.linkish { all: unset; cursor: pointer; font-size: 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.linkish:focus-visible { outline: 2px solid var(--merah); outline-offset: 2px; }
+#fresh:disabled + span { color: var(--abu); }
+
 /* ---------- departure and weather ---------- */
 .depart { display: flex; align-items: center; gap: 10px; margin-top: 16px; font-size: 15px; font-weight: 650; }
 .depart select { font: inherit; font-weight: 600; border: 1.5px solid var(--aspal); border-radius: 999px; padding: 5px 12px; background: #fff; color: var(--aspal); }

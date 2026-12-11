@@ -347,6 +347,7 @@ worker.onmessage = (ev) => {
     setButton("Carikan rute", false, false);
     Store.prune();
     addExtras();
+    window.Tracks?.onReady();
     const h = parseHash();
     if (h) {
       state.km = h.km; $("km").value = h.km; $("kmOut").textContent = h.km;
@@ -392,9 +393,10 @@ $("form").addEventListener("submit", async (ev) => {
       : When.carFree(When.departure(), (state.km / When.RIDE_KMH) * 3600);
     state.pending = null;
     const shade = !!state.shade;
-    const data = await ask({ type: "generate", lat: state.start.lat, lon: state.start.lon, km: state.km, mode: state.mode, seed, shade, open: When.forEngine(open) });
+    const fresh = !!state.fresh;
+    const data = await ask({ type: "generate", lat: state.start.lat, lon: state.start.lon, km: state.km, mode: state.mode, seed, shade, fresh, open: When.forEngine(open) });
     if (!data.routes.length) throw new Error("Tidak ketemu rute dari titik ini. Coba jarak lain, atau geser titik awal ke jalan yang lebih besar.");
-    state.last = { lat: state.start.lat, lon: state.start.lon, km: state.km, mode: state.mode, seed, shade, open: open.map((c) => c.id).join("") };
+    state.last = { lat: state.start.lat, lon: state.start.lon, km: state.km, mode: state.mode, seed, shade, fresh, open: open.map((c) => c.id).join("") };
     show(data.routes);
     if (want && want < data.routes.length) select(want);
     if (data.mode !== state.mode) toast("Dari titik ini tidak ada rute santai. Yang ditampilkan watak sedang.");
@@ -445,7 +447,7 @@ function show(routes) {
     li.setAttribute("role", "option");
     li.innerHTML = `<span class="num">${ROMAN[i]}</span>
       <span class="main"><span>${fmt(r.distance_km)} km</span><span class="time" title="Perkiraan kasar untuk pesepeda rata-rata">sekitar ${Bike.fmtDur(r.model.total)}</span></span>
-      <span class="meta">Naik ${r.ascent_m} m, ${Math.round(r.steep_share * 100)}% jarak terjal, tanjakan tertinggi ${fmt(r.max_up_grade, 0)}%${state.last?.shade && r.shade_share != null ? `, ${Math.round(r.shade_share * 100)}% teduh` : ""}</span>`;
+      <span class="meta">Naik ${r.ascent_m} m, ${Math.round(r.steep_share * 100)}% jarak terjal, tanjakan tertinggi ${fmt(r.max_up_grade, 0)}%${state.last?.shade && r.shade_share != null ? `, ${Math.round(r.shade_share * 100)}% teduh` : ""}${state.last?.fresh && r.fresh_share != null ? `, ${Math.round(r.fresh_share * 100)}% jalan baru` : ""}</span>`;
     li.addEventListener("click", () => select(i));
     li.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(i); } });
     list.append(li);

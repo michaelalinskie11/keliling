@@ -15,6 +15,7 @@ Pilih titik awal, jarak, dan watak rute (santai, sedang, menanjak), dan kalau ma
 - Tanjakan diberi kategori seperti etape Tour de France (Kat. 4 sampai HC).
 - Komposisi tiap rute: berapa persen jalan utama, jalan kecil, dan jalur setapak, juga permukaannya dan berapa persen yang teduh.
 - Pilihan "utamakan jalan teduh", untuk siang hari. Dari lima titik uji, porsi teduh rute naik dari 4–27% menjadi 10–48%.
+- Mode "jalan baru": muat jejak GPX dari Strava, Garmin, atau aplikasi lain, dan rute mengutamakan jalan yang belum pernah Anda lewati. Jejak dicocokkan ke jalan di browser dan hanya disimpan di perangkat. Jalan yang sudah dilewati tampil di peta sebagai garis abu tua.
 - Pilihan jam berangkat. Kalau perjalanan jatuh di CFD Dago (Minggu pertama dan ketiga, 06.00 sampai 10.00) atau Braga Beken (setiap Minggu), rute lebih suka lewat jalan yang sedang bebas kendaraan itu.
 - Cuaca selama perjalanan dari Open-Meteo: suhu (disesuaikan dengan ketinggian rute), peluang hujan, saran jam berangkat yang lebih kering, dan tawaran rute teduh kalau terasa di atas 31°C. Prakiraan diambil untuk satu titik tetap di tengah Bandung, jadi lokasi pengguna tidak dikirim ke mana pun.
 - Tombol "Laporkan jalan": tandai tempat yang salah di peta (jalan buntu, portal, jalan rusak, satu arah, nama salah). Laporan dikirim sebagai catatan publik OpenStreetMap, tanpa akun dan tanpa server sendiri, supaya pemeta di Bandung bisa memperbaikinya. Saran untuk Keliling sendiri dikirim lewat GitHub.
@@ -113,6 +114,7 @@ Seberapa berkelok jalan dari titik awal tertentu berbeda-beda, jadi beberapa per
 - Perkiraan waktu bukan dari data siapa pun.
 - Rute belum dibandingkan dengan jejak bersepeda sungguhan, jadi belum ada angka akurasi.
 - Petunjuk arah dibuat dari bentuk jalan di OSM. Rute di kota rata-rata berbelok 3,5 kali per km (sebelumnya 4,5 sampai 5). Mesin sekarang lebih suka jalan bernama yang panjang, tapi tidak jalan arteri (ADR 0007). Masih banyak untuk diikuti sambil mengayuh.
+- Pencocokan jejak GPX memakai jarak terdekat (20 m) tanpa melihat arah, jadi jalan kecil yang sejajar rapat dengan jalan yang dilewati kadang ikut tertandai. Diuji dengan jejak buatan (gangguan GPS ±5 m): lebih dari 95% jalan yang dilewati tertandai, kurang dari 10% tanda salah. Belum diuji dengan rekaman Strava sungguhan di antara gedung tinggi.
 - Jadwal CFD diambil dari berita (Desember 2026) dan ditulis di `web/when.js`. Pemkot sudah beberapa kali menghentikan dan memulai lagi CFD, jadi jadwal itu perlu diperbarui dengan tangan. CFD Buah Batu belum dimasukkan karena ruasnya belum jelas dari sumber yang ada.
 - Mode bersepeda baru diuji dengan simulasi, belum di jalan. GPS ponsel di antara gedung bisa meleset 20 sampai 50 m, sedangkan batas "keluar rute" adalah 45 m (atau seakurat GPS saat itu, mana yang lebih besar).
 - Tile OpenStreetMap untuk pemakaian ringan saja; kalau situsnya ramai, perlu penyedia lain.
@@ -120,7 +122,6 @@ Seberapa berkelok jalan dari titik awal tertentu berbeda-beda, jadi beberapa per
 ## Rencana
 
 - Rekam beberapa perjalanan sendiri (GPX), lalu latih model kecepatan pribadi: berapa kecepatan saya di tanjakan 6%, dan pakai itu untuk memperkirakan waktu tempuh.
-- Peta "sudah pernah lewat vs belum" dari jejak itu, untuk rute yang mengutamakan jalan baru.
 - Bandingkan rute dengan jejak nyata dan catat angka kemiripannya, lalu setel bobot jalan dari hasilnya.
 - Cocokkan jejak GPS yang melenceng ke jalan sebenarnya (map matching).
 - Uji rute dengan pesepeda lain di Bandung dan catat jalan yang salah.
@@ -132,7 +133,7 @@ scripts/   pengunduhan dan pembuatan data, berurutan 01 sampai 08 (06 menyusun f
            parity_fixtures.py (12 kasus test), benchmark.py (benchmark Python)
 src/       dem.py (pembaca elevasi), network.py (graf datar dan biaya jalan), loops.py (versi Python),
            graph_bin.py (loader graf dari graph.bin.gz), benchmark_router.py (Dijkstra instrumented)
-web/       situs: index.html, style.css, app.js, engine.js (mesin rute dan petunjuk arah), worker.js, nav.js (mode bersepeda), report.js (laporan ke OSM), when.js (jam berangkat, CFD, cuaca),
+web/       situs: index.html, style.css, app.js, engine.js (mesin rute dan petunjuk arah), worker.js, nav.js (mode bersepeda), report.js (laporan ke OSM), when.js (jam berangkat, CFD, cuaca), tracks.js (jejak GPX),
            bike.js (sepeda, model kecepatan, pencari tanjakan), store.js dan sw.js (offline),
            dashboard.html (analitik interaktif), vendor/ (maplibre dan font), data/ (kontur, jalan, graf biner)
 tests/     test_graph_bin.py (loader), test_parity.py (Python reproducibility),

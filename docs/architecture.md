@@ -68,6 +68,14 @@ Jalan yang sedang bebas kendaraan (CFD Dago, Braga Beken) dikirim ke mesin sebag
 
 Acak dari seed (`mulberry32` di JS, `numpy.default_rng` di Python), jadi tautan bagikan cukup menyimpan seed.
 
+## Jejak sendiri (jalan baru)
+
+Berkas GPX dibaca di browser (`web/tracks.js`), dipecah menjadi titik tiap 10 m, dan disimpan di `localStorage` sebagai mikroderajat Int32 dalam base64 (sekitar 11 karakter per titik, jadi 1.000 km kira-kira 1 MB). Lompatan lebih dari 500 m antara dua titik dibuang, karena itu GPS yang meloncat atau perangkat yang dimatikan.
+
+`Engine.matchTracks` mencocokkan titik ke ruas lewat grid segmen: sel 0,001° (sekitar 110 m), setiap segmen geometri didaftarkan di sel yang tersentuh kotak batasnya. Setiap titik dihitung untuk segmen terdekat dalam 20 m. Ruas dianggap sudah dilewati kalau titik-titiknya menutup setengah panjangnya, jadi menyeberang di persimpangan tidak menandai jalan yang diseberangi. Kedua arah ruas ditandai. Grid dibuat sekali (sekitar 0,4 detik), lalu pencocokan berjalan sekitar 10 mikrodetik per titik.
+
+Dalam mode jalan baru, ruas yang sudah dilewati dikali biaya 2, dan skor rute ditambah `1,5 × porsi jalan lama`. Batas pencarian ikut dikali 2, karena di sekitar rumah hampir semua jalan sudah pernah dilewati.
+
 ## Petunjuk arah
 
 `Engine.directions` (hanya di JS) berjalan di sepanjang ruas rute. Di tiap simpul, arah masuk dan keluar diukur dari 25 m geometri terdekat, supaya lekuk kecil di garis OSM tidak terbaca sebagai belokan. Sebuah simpul menjadi langkah kalau ia persimpangan (lebih dari dua jalan bertemu) dan rute tidak sekadar "mengikuti jalan". Mengikuti jalan artinya nama jalan tetap, sudut di bawah 50°, dan tidak ada cabang lain yang lebih lurus. Putar balik selalu menjadi langkah. Dua langkah yang berjarak kurang dari 30 m digabung menurut jumlah sudutnya, jadi menyeberangi jalan berpembatas terbaca sebagai satu belokan.
@@ -81,6 +89,7 @@ Mode bersepeda (`web/nav.js`) memproyeksikan tiap posisi GPS ke garis rute. Penc
 - `tests/test_graph_bin.py`: pembaca Python menghasilkan graf yang sama dengan `network.build()`.
 - `tests/test_parity.py` dan `tests/js/test_parity.test.js`: 12 kasus tetap (`tests/fixtures/parity.json`). Karena pembangkit acak di kedua bahasa berbeda, rutenya tidak sama persis. Yang diuji: jumlah rute sama, jarak dalam 12% dari target, dan naik per km sesuai watak.
 - `tests/js/test_shade.test.js`: graf membawa data keteduhan, dan pilihan teduh benar-benar menaikkan porsi teduh rute.
+- `tests/js/test_tracks.test.js`: jejak buatan dengan gangguan GPS cocok ke lebih dari 95% ruas yang dilewati, kurang dari 10% salah tandai, dan rute jalan baru berisi kurang dari 25% jalan lama.
 - `tests/js/test_carfree.test.js`: ruas CFD Dago ditemukan dari nama jalannya (sekitar 1,3 km, hanya di Dago), dan rute memakainya lebih banyak saat bebas kendaraan.
 - `tests/js/test_directions.test.js`: petunjuk arah berawal di "Berangkat", berakhir di titik awal pada jarak rute, berurutan, dan tidak lebih dari 7 belokan per km.
 - `tests/js/test_astar.test.js`: A* dan Dijkstra menghasilkan biaya yang sama, dan A* memeriksa lebih sedikit simpul.
@@ -91,7 +100,7 @@ Mode bersepeda (`web/nav.js`) memproyeksikan tiap posisi GPS ke garis rute. Penc
 ```
 src/       network.py, loops.py, dem.py, graph_bin.py, benchmark_router.py
 scripts/   01–08 pipeline data; parity_fixtures.py, benchmark.py, compare_algorithms.py
-web/       index.html, app.js, nav.js, report.js, when.js, engine.js, worker.js, bike.js, store.js, sw.js, dashboard.html
+web/       index.html, app.js, nav.js, report.js, when.js, tracks.js, engine.js, worker.js, bike.js, store.js, sw.js, dashboard.html
 tests/     tes Python, tests/js/ untuk node --test, fixtures/
 docs/      dokumen ini, adr/, algorithm-comparison.md, hasil benchmark
 ```
