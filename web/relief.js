@@ -13,13 +13,24 @@
 
 window.Relief = (() => {
   const EXAGGERATE = 1.3;     // 30 m terrain pixels round the hills off; a little more reads right
-  const RIDE = { pitch: 70, zoom: 16.5 };
+  // chase cameras for the ride; pad pushes the rider down the screen so more road shows ahead
+  const CAMS = [
+    { name: "dekat", pitch: 76, zoom: 17.9, pad: 0.45 },
+    { name: "jauh", pitch: 66, zoom: 16.6, pad: 0.32 },
+    { name: "atas", pitch: 35, zoom: 15.2, pad: 0.05 },
+  ];
+  let camI = 0;
+  const camOpts = (zoomShift = 0) => {
+    const c = CAMS[camI];
+    return { pitch: c.pitch, zoom: c.zoom - zoomShift,
+             padding: { top: map.getContainer().clientHeight * c.pad, bottom: 0, left: 0, right: 0 } };
+  };
   const SPEEDS = [10, 30, 100];
   const CITY_ZOOM = 14.3;     // closer than this the city is drawn
   const CITY_R = 1.5;         // km around the camera
   const CELL = 0.01, W = 107.53, S = -7.10, Q = 1e-5;
 
-  let on = false, bearing = null, speedI = 1, phase = 0, lastCity = 0;
+  let on = false, bearing = null, speedI = 1, phase = 0, lastCity = 0, back = 0;
   const btn = $("relief");
   const saved = {};           // road paint before 3D, to put back
 
@@ -106,7 +117,9 @@ window.Relief = (() => {
       map.setTerrain({ source: "dem", exaggeration: EXAGGERATE });
       try { map.setSky({ "sky-color": "#dfe5dd", "horizon-color": GROUND, "fog-color": GROUND, "sky-horizon-blend": 0.6,
                          "horizon-fog-blend": 0.7, "fog-ground-blend": 0.8 }); } catch {}
+      try { map.setLight({ anchor: "map", position: [1.4, 210, 35], intensity: 0.42, color: "#fff6e8" }); } catch {}
       map.setMaxPitch(78);
+      map.setMaxZoom(18.2);         // the chase camera sits closer than the flat map allows
       map.dragRotate.enable();
       map.touchZoomRotate.enableRotation();
       map.easeTo({ pitch: 55, bearing: map.getBearing() || -15, duration: 900 });
@@ -116,6 +129,7 @@ window.Relief = (() => {
       map.setTerrain(null);
       for (const id of CITY_LAYERS) map.setLayoutProperty(id, "visibility", "none");
       for (const [id, [c, w]] of Object.entries(saved)) { map.setPaintProperty(id, "line-color", c); map.setPaintProperty(id, "line-width", w); }
+      map.setMaxZoom(17);
       map.dragRotate.disable();
       map.touchZoomRotate.disableRotation();
       map.easeTo({ pitch: 0, bearing: 0, duration: 700 });
@@ -269,25 +283,32 @@ window.Relief = (() => {
   return {
     on: () => on,
     speed: () => SPEEDS[speedI],     // seconds of the real ride per second of playback
+    cameraName: () => CAMS[camI].name,
+    nextCamera() { camI = (camI + 1) % CAMS.length; },
+    // leaving the ride: give the map its whole height back and lift the camera a little
+    release() { map.easeTo({ padding: { top: 0, bottom: 0, left: 0, right: 0 }, pitch: 55, zoom: Math.min(map.getZoom(), 15.5), duration: 700 }); },
 
     // first move: glide from the overview down behind the rider, then playback starts
     approach(at, ahead, alt) {
       bearing = heading(at, ahead);
       ground(alt);
       return new Promise((done) => {
-        map.easeTo({ center: at, bearing, pitch: RIDE.pitch, zoom: RIDE.zoom, duration: 1800, freezeElevation: true });
+        map.easeTo({ center: at, bearing, ...camOpts(), duration: 1800, freezeElevation: true });
         // the city fills in while riding; waiting for it would hold the start on a slow connection
         map.once("moveend", () => { updateCity(true); done(); });
       });
     },
 
-    // every frame: sit behind the rider, turning gently toward the road ahead
-    follow(at, ahead, dt, grade, alt) {
+    // every frame: sit behind the rider, turning gently toward the road ahead. Fast descents
+    // pull the camera back a little, the way a game shows speed.
+    follow(at, ahead, dt, grade, alt, v = 26) {
       const want = heading(at, ahead);
       if (bearing === null) bearing = want;
       const diff = ((want - bearing + 540) % 360) - 180;
       bearing += diff * Math.min(1, dt * 1.5);
-      map.jumpTo({ center: at, bearing, pitch: RIDE.pitch, zoom: RIDE.zoom });
+      const pull = Math.max(0, Math.min(0.45, (v - 26) / 45));
+      back += (pull - back) * Math.min(1, dt * 1.2);
+      map.jumpTo({ center: at, bearing, ...camOpts(back) });
       ground(alt);
       pedal(dt, grade < -3);
       updateCity(false);

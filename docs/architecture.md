@@ -107,6 +107,8 @@ Mode bersepeda (`web/nav.js`) memproyeksikan tiap posisi GPS ke garis rute. Penc
 
 Saat "Putar rute" berjalan dalam 3D, kamera meluncur ke belakang pesepeda (gambar dari belakang, kakinya mengayuh) lalu mengikutinya setiap bingkai, menghadap titik 120 m di depan dengan arah yang dihaluskan. Waktu berjalan 30 kali waktu asli menurut model kecepatan (10× dan 100× lewat tombol di sebelahnya). Tinggi titik yang dibidik kamera diisi sendiri dari profil rute: `jumpTo` di MapLibre 4 tidak memperbaruinya, dan medan menjawab 0 sampai petak di bawah pesepeda selesai dimuat, sehingga di tanjakan kamera masuk ke dalam bukit.
 
+Mode bersepeda ada di `web/sim.js`. Halaman disembunyikan dan peta memenuhi layar, lalu angka di layar dibaca dari model kecepatan yang sama dengan kartu rute, jadi kecepatannya milik pesepeda rata-rata, bukan pengukuran. Kamera memakai padding atas agar pesepeda berada di bawah layar dan jalan di depan lebih banyak terlihat; di turunan cepat kamera mundur sedikit. Saat 3D aktif batas zoom naik dari 17 ke 18,2 supaya kamera bisa lebih dekat.
+
 Di laptop pengembangan tanpa kartu grafis (render perangkat lunak) satu bingkai 3D butuh beberapa detik dan petak tidak pernah selesai dimuat; dengan kartu grafis Intel biasa semuanya termuat dalam beberapa detik. Ponsel selalu memakai kartu grafis, tapi kelancarannya belum diukur di ponsel sungguhan.
 
 ## Tes

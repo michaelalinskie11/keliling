@@ -761,7 +761,8 @@ function frame(now) {
   tsim = Math.min(M.total, tsim + dt * rate);
   pos.d = M.distAtTime(tsim);
   const grade = M.gradeAt(pos.d), v = M.speed(grade);
-  if (window.Relief?.on()) Relief.follow(lonLatAtKm(g.route, pos.d), lonLatAtKm(g.route, Math.min(g.total, pos.d + 0.12)), dt, grade, M.altAt(pos.d));
+  if (window.Relief?.on()) Relief.follow(lonLatAtKm(g.route, pos.d), lonLatAtKm(g.route, Math.min(g.total, pos.d + 0.12)), dt, grade, M.altAt(pos.d), v);
+  window.Sim?.tick(pos.d, tsim);
   pose.wheel += (v / 26) * 1.7 * 360 * dt;
   const coast = grade < -3;
   if (coast) {
@@ -773,26 +774,36 @@ function frame(now) {
   }
   pose.tuck += ((coast ? 1 : 0) - pose.tuck) * Math.min(1, dt * 5);
   renderRider();
-  if (tsim >= M.total) { stopPlay(); return; }
+  if (tsim >= M.total) { stopPlay(); window.Sim?.finish(); return; }
   raf = requestAnimationFrame(frame);
 }
 
 function startPlay() {
   if (!profileGeom) return;
-  if (pos.d >= profileGeom.total - 0.01) { pos.d = 0; tsim = 0; }
+  if (pos.d >= profileGeom.total - 0.01 || pos.d === 0) { pos.d = 0; tsim = 0; pos.restart = true; }
   else tsim = profileGeom.route.model.timeAt(pos.d);
   playing = true;
   $("play").textContent = "Jeda";
   const go = () => { if (!playing) return; lastT = performance.now(); raf = requestAnimationFrame(frame); };
   if (!window.Relief?.on()) return go();
+  // in 3D the ride takes the whole screen (sim.js); the first start counts down while the
+  // camera glides in behind the rider, a resume after a pause just carries on
   const g = profileGeom;
+  const first = Sim.enter(g.route);
+  Sim.paused(false);
   renderRider();
-  Relief.approach(lonLatAtKm(g.route, pos.d), lonLatAtKm(g.route, Math.min(g.total, pos.d + 0.12)), g.route.model.altAt(pos.d)).then(go);
+  if (!first && !pos.restart) return go();
+  pos.restart = false;
+  Promise.all([
+    Relief.approach(lonLatAtKm(g.route, pos.d), lonLatAtKm(g.route, Math.min(g.total, pos.d + 0.12)), g.route.model.altAt(pos.d)),
+    Sim.countdown(),
+  ]).then(go);
 }
 function stopPlay() {
   playing = false;
   cancelAnimationFrame(raf);
   pose.tuck = 0;
+  window.Sim?.paused(true);
   $("play").textContent = profileGeom && pos.d >= profileGeom.total - 0.01 ? "Ulangi" : "Putar rute";
 }
 $("play").addEventListener("click", () => (playing ? stopPlay() : startPlay()));
