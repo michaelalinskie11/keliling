@@ -21,7 +21,7 @@ Pilih titik awal, jarak, dan watak rute (santai, sedang, menanjak), dan kalau ma
 - Cuaca selama perjalanan dari Open-Meteo: suhu (disesuaikan dengan ketinggian rute), peluang hujan, saran jam berangkat yang lebih kering, dan tawaran rute teduh kalau terasa di atas 31°C. Prakiraan diambil untuk satu titik tetap di tengah Bandung, jadi lokasi pengguna tidak dikirim ke mana pun.
 - Tombol "Laporkan jalan": tandai tempat yang salah di peta (jalan buntu, portal, jalan rusak, satu arah, nama salah). Laporan dikirim sebagai catatan publik OpenStreetMap, tanpa akun dan tanpa server sendiri, supaya pemeta di Bandung bisa memperbaikinya. Saran untuk Keliling sendiri dikirim lewat GitHub.
 - Petunjuk arah (belok kiri ke Jl. Ciliwung, 0,5 km) dan mode bersepeda: peta mengikuti posisi GPS, menampilkan belokan berikutnya dan jaraknya, memberi tahu kalau keluar rute, bisa bersuara dan bergetar, dan layar dijaga tetap menyala. Tambahkan `?sim` di alamat untuk mencobanya tanpa keluar rumah: posisi digerakkan sendiri dan sekali sengaja melewatkan belokan.
-- Tampilan 3D: tombol "3D" di peta menampilkan bukit dan lembah dari data ketinggian yang sama, dan "Putar rute" berubah menjadi kamera yang terbang di belakang pesepeda sepanjang rute. Data medannya baru diunduh saat tombol ditekan.
+- Tampilan 3D: tombol "3D" di peta menampilkan bukit dan lembah dari data ketinggian yang sama. Kalau diperbesar, kota ikut tergambar: 640 ribu bangunan (rumah beratap genteng, ruko, gedung kantor, dibedakan dari tingginya), pohon, jalan aspal dengan garis putus-putus di tengah untuk jalan dua arah dan panah untuk jalan satu arah. "Putar rute" berubah menjadi perjalanan: kamera di belakang pesepeda, 30 kali lebih cepat dari aslinya (bisa 10× atau 100×). Bangunannya ada di tempat dan ukuran yang benar, tapi bentuk dan warnanya karangan. Semua data 3D baru diunduh saat tombol ditekan, dan hanya bagian di sekitar kamera.
 - Peta tanjakan dan keteduhan seluruh Bandung (`dashboard.html`).
 - Titik awal dari klik peta, tanda yang diseret, daftar tempat, atau lokasi GPS.
 - Simpan rute di perangkat, salin tautan yang membuka rute yang sama, unduh GPX (dengan ketinggian).
@@ -31,7 +31,7 @@ Pilih titik awal, jarak, dan watak rute (santai, sedang, menanjak), dan kalau ma
 
 ![Mode bersepeda (simulasi)](docs/navigasi.png)
 
-![Putar rute dalam 3D, di tanjakan menuju Lembang](docs/3d.png)
+![Putar rute dalam 3D: pesepeda di tanjakan menuju Lembang, dengan rumah dan pohon](docs/3d.png)
 
 ## Menjalankan
 
@@ -47,6 +47,8 @@ python scripts/05_basemap.py           # kontur dan lapisan jalan untuk peta
 python scripts/07_export_graph.py      # graf untuk mesin di browser
 python scripts/08_gzip_data.py         # kompres JSON peta (host statis tidak mengompres)
 python scripts/09_terrain_tiles.py     # petak medan untuk tampilan 3D (7 MB, diunduh sebagian saja)
+# unduh empat berkas bangunan Microsoft (quadkey 310013002, 003, 020, 021) ke data/msbuildings/ (lihat bawah)
+python scripts/10_city3d.py            # bangunan, pohon, marka jalan untuk 3D (11 MB dalam 704 petak)
 
 python -m http.server 8000 --directory web   # http://127.0.0.1:8000
 ```
@@ -54,6 +56,8 @@ python -m http.server 8000 --directory web   # http://127.0.0.1:8000
 Tile elevasi (S07 untuk -7° ke -6°, S08 untuk -8° ke -7°):
 `https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S07_00_E107_00_DEM/Copernicus_DSM_COG_10_S07_00_E107_00_DEM.tif`
 `https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S08_00_E107_00_DEM/Copernicus_DSM_COG_10_S08_00_E107_00_DEM.tif`
+
+Bangunan untuk 3D dari [Microsoft Global ML Building Footprints](https://github.com/microsoft/GlobalMLBuildingFootprints) (ODbL). Daftar berkasnya ada di `https://minedbuildings.z5.web.core.windows.net/global-buildings/dataset-links.csv`; ambil baris Indonesia dengan quadkey 310013002, 310013003, 310013020, dan 310013021 (sekitar 400 MB) dan simpan sebagai `data/msbuildings/<quadkey>.csv.gz`. Data bangunan OpenStreetMap di Bandung lebih sedikit, dan server Overpass umum menolak permintaan sebesar ini.
 
 FABDEM V1-2, tile `S07E107` dan `S08E107`, disimpan sebagai `data/fabdem/S07E107.tif` dan `data/fabdem/S08E107.tif`. Sumber resminya University of Bristol (https://data.bris.ac.uk/data/dataset/s5hqmjcdj8yo2ibzi9b4ew3sn), yang membagikannya per blok 10°. Yang saya pakai adalah salinan per tile di Hugging Face, `pavelzaitsau/fabdem-v12`, berkas `tiles/S10E100-N00E110_FABDEM_V1-2/S07E107_FABDEM_V1-2.tif`.
 

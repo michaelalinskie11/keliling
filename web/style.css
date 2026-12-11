@@ -209,6 +209,9 @@ input[type=range]:focus-visible { outline: 3px solid var(--merah); outline-offse
 .basemap button[aria-pressed="true"] { background: var(--aspal); color: var(--kuning); }
 .relief-btn { all: unset; position: absolute; top: 12px; left: 248px; z-index: 2; cursor: pointer; background: #fff; border: 2px solid var(--aspal); border-radius: 999px; padding: 5px 12px 6px; font-size: 13px; font-weight: 650; color: var(--aspal); }
 .relief-btn[aria-pressed="true"] { background: var(--aspal); color: var(--kuning); }
+.dot.rider3d { width: auto; height: auto; border: 0; border-radius: 0; background: none; }
+.p-speed { all: unset; cursor: pointer; margin-left: 6px; padding: 5px 11px 6px; border: 2px solid var(--aspal); border-radius: 999px; font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.p-speed:focus-visible { outline: 3px solid var(--kuning); outline-offset: 2px; }
 .relief-btn:focus-visible { outline: 3px solid var(--kuning); outline-offset: 2px; }
 .navigating .relief-btn { display: none !important; }
 .osm-mode .place { display: none; }

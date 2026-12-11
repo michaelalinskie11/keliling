@@ -756,11 +756,12 @@ function frame(now) {
   const g = profileGeom, M = g.route.model;
   const dt = Math.max(0, Math.min(0.1, (now - lastT) / 1000));
   lastT = now;
-  const secs = window.Relief?.on() ? Relief.playSeconds(g.total) : PLAY_SECONDS;
-  tsim = Math.min(M.total, tsim + dt * (M.total / secs));
+  // from above the whole route takes 22 s; in 3D the rider is close, so real time times 10 to 100
+  const rate = window.Relief?.on() ? Relief.speed() : M.total / PLAY_SECONDS;
+  tsim = Math.min(M.total, tsim + dt * rate);
   pos.d = M.distAtTime(tsim);
-  if (window.Relief?.on()) Relief.follow(lonLatAtKm(g.route, pos.d), lonLatAtKm(g.route, Math.min(g.total, pos.d + 0.35)), dt);
   const grade = M.gradeAt(pos.d), v = M.speed(grade);
+  if (window.Relief?.on()) Relief.follow(lonLatAtKm(g.route, pos.d), lonLatAtKm(g.route, Math.min(g.total, pos.d + 0.12)), dt, grade, M.altAt(pos.d));
   pose.wheel += (v / 26) * 1.7 * 360 * dt;
   const coast = grade < -3;
   if (coast) {
@@ -786,7 +787,7 @@ function startPlay() {
   if (!window.Relief?.on()) return go();
   const g = profileGeom;
   renderRider();
-  Relief.approach(lonLatAtKm(g.route, pos.d), lonLatAtKm(g.route, Math.min(g.total, pos.d + 0.35))).then(go);
+  Relief.approach(lonLatAtKm(g.route, pos.d), lonLatAtKm(g.route, Math.min(g.total, pos.d + 0.12)), g.route.model.altAt(pos.d)).then(go);
 }
 function stopPlay() {
   playing = false;
