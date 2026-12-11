@@ -602,7 +602,8 @@ let kmMarks = [];
 function fitRoute(r) {
   const b = new maplibregl.LngLatBounds();
   r.coords.forEach((c) => b.extend(c));
-  map.fitBounds(b, { padding: { top: 50, bottom: 40, left: 40, right: 50 }, duration: 700, maxZoom: 15 });
+  // the top edge is under the zoom buttons and the base-map switch
+  map.fitBounds(b, { padding: { top: 72, bottom: 40, left: 40, right: 50 }, duration: 700, maxZoom: 15 });
 }
 
 /* ------------------------------------------------------------- profile */

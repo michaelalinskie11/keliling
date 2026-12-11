@@ -13,6 +13,12 @@
 <!-- the host serves HTTP/1.1 with six connections: start the two big jobs first, load small extras later -->
 <script src="build.js"></script>
 <script src="store.js"></script>
+<script>
+  // the road data starts first thing; it is the long wait, so it should not queue behind anything
+  window.graphJob = Store.graph("data/graph/");
+  window.graphJob.catch(() => {});              // the page reports the failure itself
+  window.routeWorker = new Worker("worker.js");
+</script>
 </head>
 <body>
 
@@ -212,13 +218,6 @@
 </div>
 
 <script src="vendor/maplibre-gl.js"></script>
-<script>
-  // the road data (4.6 MB) starts only once the map library is in, so on a slow
-  // connection the map shows first instead of both crawling in together
-  window.graphJob = Store.graph("data/graph/");
-  window.graphJob.catch(() => {});              // the page reports the failure itself
-  window.routeWorker = new Worker("worker.js");
-</script>
 <script src="bike.js"></script>
 <script src="when.js"></script>
 <script src="app.js"></script>
