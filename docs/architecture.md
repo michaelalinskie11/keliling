@@ -63,11 +63,20 @@ f_tanjakan = 1 + hillW × (naik / maxGrade)² + 0,5 × (max(0, turun − 9) / 9)
 
 Acak dari seed (`mulberry32` di JS, `numpy.default_rng` di Python), jadi tautan bagikan cukup menyimpan seed.
 
+## Petunjuk arah
+
+`Engine.directions` (hanya di JS) berjalan di sepanjang ruas rute. Di tiap simpul, arah masuk dan keluar diukur dari 25 m geometri terdekat, supaya lekuk kecil di garis OSM tidak terbaca sebagai belokan. Sebuah simpul menjadi langkah kalau ia persimpangan (lebih dari dua jalan bertemu) dan rute tidak sekadar "mengikuti jalan". Mengikuti jalan artinya nama jalan tetap, sudut di bawah 50°, dan tidak ada cabang lain yang lebih lurus. Putar balik selalu menjadi langkah. Dua langkah yang berjarak kurang dari 30 m digabung menurut jumlah sudutnya, jadi menyeberangi jalan berpembatas terbaca sebagai satu belokan.
+
+Sudut: di bawah 25° lurus, 25–50° agak, 50–130° belok, 130–165° tajam, di atasnya putar balik.
+
+Mode bersepeda (`web/nav.js`) memproyeksikan tiap posisi GPS ke garis rute. Pencarian dibatasi 150 m di belakang sampai 800 m di depan posisi terakhir, karena loop bisa melewati jalan yang sama dua kali. Kalau tidak ada yang cukup dekat di jendela itu, pencarian diulang di seluruh rute, untuk pengendara yang bergabung lagi di tempat lain. Keluar rute baru diumumkan setelah dua posisi berturut-turut lebih dari 45 m dari garis, supaya satu bacaan GPS yang meloncat tidak memicu peringatan.
+
 ## Tes
 
 - `tests/test_graph_bin.py`: pembaca Python menghasilkan graf yang sama dengan `network.build()`.
 - `tests/test_parity.py` dan `tests/js/test_parity.test.js`: 12 kasus tetap (`tests/fixtures/parity.json`). Karena pembangkit acak di kedua bahasa berbeda, rutenya tidak sama persis. Yang diuji: jumlah rute sama, jarak dalam 12% dari target, dan naik per km sesuai watak.
 - `tests/js/test_shade.test.js`: graf membawa data keteduhan, dan pilihan teduh benar-benar menaikkan porsi teduh rute.
+- `tests/js/test_directions.test.js`: petunjuk arah berawal di "Berangkat", berakhir di titik awal pada jarak rute, berurutan, dan tidak lebih dari 7 belokan per km.
 - `tests/js/test_astar.test.js`: A* dan Dijkstra menghasilkan biaya yang sama, dan A* memeriksa lebih sedikit simpul.
 - `tests/js/benchmark.test.js`: menghitung simpul yang diproses per kasus. CI gagal kalau median melewati 1,7 juta (sekarang 1,46 juta). Jumlah simpul dipakai sebagai patokan, bukan milidetik, karena kode yang sama di laptop yang sama tercatat 0,2 detik di satu hari dan 1,2 detik di hari lain.
 
@@ -76,7 +85,7 @@ Acak dari seed (`mulberry32` di JS, `numpy.default_rng` di Python), jadi tautan 
 ```
 src/       network.py, loops.py, dem.py, graph_bin.py, benchmark_router.py
 scripts/   01–08 pipeline data; parity_fixtures.py, benchmark.py, compare_algorithms.py
-web/       index.html, app.js, engine.js, worker.js, bike.js, store.js, sw.js, dashboard.html
+web/       index.html, app.js, nav.js, engine.js, worker.js, bike.js, store.js, sw.js, dashboard.html
 tests/     tes Python, tests/js/ untuk node --test, fixtures/
 docs/      dokumen ini, adr/, algorithm-comparison.md, hasil benchmark
 ```

@@ -498,6 +498,8 @@ function select(i, fit) {
   $("share").onclick = () => shareLink(i);
   $("save").onclick = () => saveRoute(r, i);
   renderMix(r);
+  Nav.renderSteps(r, (s) => { stopPlay(); rideTo(s.km); map.easeTo({ center: s.ll, zoom: Math.max(map.getZoom(), 16) }); });
+  $("navGo").onclick = () => Nav.start(r);
 
   $("pTitle").textContent = `Profil ketinggian, rute ${ROMAN[i]}`;
   $("profile").hidden = false;
@@ -826,7 +828,7 @@ function saveRoute(r, i) {
   const route = {
     distance_km: r.distance_km, ascent_m: r.ascent_m, descent_m: r.descent_m, max_up_grade: r.max_up_grade,
     steep_share: r.steep_share, overlap: r.overlap, profile: r.profile, streets: r.streets, mix: r.mix,
-    shade_share: r.shade_share,
+    shade_share: r.shade_share, steps: r.steps,
     coords: r.coords.map(([x, y]) => [Math.round(x * 1e5) / 1e5, Math.round(y * 1e5) / 1e5]),   // 1 m is plenty
   };
   const list = readSaved();

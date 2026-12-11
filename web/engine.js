@@ -537,6 +537,108 @@
     return merged.map((i) => ({ name: i.name, km: Math.round(i.m / 10) / 100 }));
   }
 
+  /* ------------------------------------------------------- turn-by-turn */
+
+  // bearing in degrees (0 = north, clockwise) over about `span` metres of an edge,
+  // measured from its start (atEnd = false) or back from its end (atEnd = true),
+  // so the little wiggles of a mapped curve do not read as turns
+  function edgeBearing(G, e, atEnd, span = 25) {
+    const a = G.geomOff[e], b = G.geomOff[e + 1] - 1;
+    const k = Math.cos((G.lat[G.dst[e]] * Math.PI) / 180);
+    const xy = (p) => [G.geom[2 * p] / 1e6 * k * 111320, G.geom[2 * p + 1] / 1e6 * 110540];
+    const p0 = atEnd ? b : a, step = atEnd ? -1 : 1;
+    const [x0, y0] = xy(p0);
+    let p = p0, x = x0, y = y0;
+    while (p !== (atEnd ? a : b)) {
+      p += step;
+      [x, y] = xy(p);
+      if (Math.hypot(x - x0, y - y0) >= span) break;
+    }
+    const dx = atEnd ? x0 - x : x - x0, dy = atEnd ? y0 - y : y - y0;
+    return (Math.atan2(dx, dy) * 180) / Math.PI;
+  }
+
+  // how many different streets meet at node v (both directions, any one-way rule)
+  function streetsAt(G, v) {
+    const seen = new Set();
+    for (let e = G.indptr[v]; e < G.indptr[v + 1]; e++) seen.add(G.dst[e]);
+    for (let i = G.rIndptr[v]; i < G.rIndptr[v + 1]; i++) seen.add(G.src[G.rEdges[i]]);
+    return seen.size;
+  }
+
+  const TURN_TEXT = {
+    left: "Belok kiri", right: "Belok kanan", slightLeft: "Agak ke kiri", slightRight: "Agak ke kanan",
+    sharpLeft: "Belok tajam ke kiri", sharpRight: "Belok tajam ke kanan", straight: "Lurus", uturn: "Putar balik",
+  };
+  function turnOf(angle) {
+    const a = Math.abs(angle), side = angle < 0 ? "Left" : "Right";
+    if (a < 25) return "straight";
+    if (a < 50) return "slight" + side;
+    if (a < 130) return side.toLowerCase();
+    if (a < 165) return "sharp" + side;
+    return "uturn";
+  }
+
+  /* Directions a rider can follow. At each junction the route either follows
+     the road (it takes the straightest way on offer, keeps the street name, and
+     bends less than 50 degrees) or it makes a move that needs saying. Moves
+     closer than JOG metres apart are folded into one, by their combined angle:
+     crossing a divided road reads as one turn, not two. km is where the step
+     happens, measured from the start. */
+  const JOG = 30;
+  const norm180 = (x) => ((x + 540) % 360) - 180;
+  const streetName = (G, e) => { const raw = G.names[G.name[e]]; return raw ? clean(raw) : unnamed(G, e); };
+
+  // the moves a rider has to make along `edges`, jogs folded (see directions)
+  function movesOf(G, edges) {
+    const name = (e) => streetName(G, e);
+    const at = (e) => { const p = G.geomOff[e]; return [G.geom[2 * p] / 1e6, G.geom[2 * p + 1] / 1e6]; };
+    const norm = norm180;
+    const moves = [];
+    let d = G.length[edges[0]];
+    for (let i = 1; i < edges.length; i++) {
+      const a = edges[i - 1], b = edges[i], v = G.dst[a];
+      const inB = edgeBearing(G, a, true);
+      const angle = norm(edgeBearing(G, b, false) - inB);
+      const renamed = name(b) !== name(a);
+      let straightest = true, options = 0;
+      for (let e = G.indptr[v]; e < G.indptr[v + 1]; e++) {
+        if (G.dst[e] === G.src[a]) continue;              // straight back where we came from
+        options++;
+        if (e !== b && Math.abs(norm(edgeBearing(G, e, false) - inB)) < Math.abs(angle) - 5) straightest = false;
+      }
+      const junction = streetsAt(G, v) > 2;
+      const follows = straightest && Math.abs(angle) < 50 && !renamed;
+      if (Math.abs(angle) >= 165 || (junction && options > 1 && !follows) || (renamed && junction))
+        moves.push({ m: d, angle, name: name(b), ll: at(b) });
+      d += G.length[b];
+    }
+
+    // fold jogs: a move within JOG metres of the previous one merges into it
+    const folded = [];
+    for (const mv of moves) {
+      const prev = folded[folded.length - 1];
+      if (prev && mv.m - prev.m < JOG) { prev.angle = norm(prev.angle + mv.angle); prev.name = mv.name; }
+      else folded.push({ ...mv });
+    }
+    return { folded, total: d };
+  }
+
+  function directions(G, edges) {
+    const name = (e) => streetName(G, e);
+    const at = (e) => { const p = G.geomOff[e]; return [G.geom[2 * p] / 1e6, G.geom[2 * p + 1] / 1e6]; };
+    const { folded, total: d } = movesOf(G, edges);
+    const steps = [{ km: 0, turn: "depart", text: "Berangkat", name: name(edges[0]), ll: at(edges[0]) }];
+    for (const mv of folded) {
+      const turn = turnOf(mv.angle), prev = steps[steps.length - 1];
+      if (turn === "straight" && mv.name === prev.name) continue;   // a jog that ends where it began
+      steps.push({ km: mv.m / 1000, turn, text: TURN_TEXT[turn], name: mv.name, ll: mv.ll });
+    }
+    const e = edges[edges.length - 1], q = G.geomOff[e + 1] - 1;
+    steps.push({ km: d / 1000, turn: "arrive", text: "Tiba di titik awal", name: "", ll: [G.geom[2 * q] / 1e6, G.geom[2 * q + 1] / 1e6] });
+    return steps.map((st) => ({ ...st, km: Math.round(st.km * 1000) / 1000 }));
+  }
+
   function toDict(G, r) {
     const coords = [];
     r.edges.forEach((e, idx) => {
@@ -559,11 +661,12 @@
       coords,
       profile: { km, m },
       streets: streetList(G, r.edges),
+      steps: directions(G, r.edges),
       mix: composition(G, r.edges),
     };
   }
 
-  const Engine = { MODES, parse, load, generate, toDict, shortest, shortestAstar,
+  const Engine = { MODES, parse, load, generate, toDict, directions, shortest, shortestAstar,
     get collect() { return collect; }, set collect(v) { collect = v; }, stats };
   if (typeof module !== "undefined" && module.exports) module.exports = Engine;
   else root.Engine = Engine;

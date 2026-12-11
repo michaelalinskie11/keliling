@@ -77,11 +77,17 @@
         <ol class="routes" id="routeList"></ol>
 
         <div id="detail" hidden>
+          <button type="button" class="go-nav" id="navGo">Mulai bersepeda</button>
           <p class="actions">
             <button type="button" id="save">Simpan</button>
             <button type="button" id="share">Salin tautan</button>
             <button type="button" id="gpx">Unduh GPX</button>
           </p>
+
+          <details class="steps-box">
+            <summary><h2>Petunjuk arah</h2><span id="stepsCount"></span></summary>
+            <ol class="steps" id="steps"></ol>
+          </details>
 
           <h2>Jalan yang dipakai</h2>
           <div class="mix" id="mix"></div>
@@ -115,6 +121,23 @@
     <p class="credit">© OpenStreetMap, Copernicus DEM, FABDEM</p>
     <p class="toast" id="toast" hidden></p>
 
+    <section class="nav" id="navPanel" hidden aria-live="polite">
+      <div class="nav-next">
+        <span class="nav-ico" id="navIcon"></span>
+        <div><p class="nav-dist" id="navDist"></p><p class="nav-text" id="navText"></p></div>
+      </div>
+      <p class="nav-then" id="navThen" hidden></p>
+      <p class="nav-off" id="navOff" hidden></p>
+      <p class="nav-sim" id="navSim" hidden>Simulasi: posisi digerakkan sendiri, enam kali lebih cepat, dan sekali melewatkan belokan.</p>
+      <div class="nav-bar">
+        <span class="nav-prog" id="navProg"></span>
+        <button type="button" id="navTry" hidden>Coba simulasi</button>
+        <button type="button" id="navFollow" hidden>Ikuti posisi</button>
+        <button type="button" id="navVoice" aria-pressed="false">Suara mati</button>
+        <button type="button" id="navStop">Selesai</button>
+      </div>
+    </section>
+
     <section class="profile" id="profile" hidden>
       <div class="p-head">
         <h2 id="pTitle">Profil ketinggian</h2>
@@ -137,5 +160,6 @@
 <script src="vendor/maplibre-gl.js"></script>
 <script src="bike.js"></script>
 <script src="app.js"></script>
+<script src="nav.js"></script>
 </body>
 </html>
