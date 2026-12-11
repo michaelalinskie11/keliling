@@ -23,6 +23,8 @@ Pilih titik awal, jarak, dan watak rute (santai, sedang, menanjak), dan kalau ma
 
 ![Tampilan ponsel](docs/ponsel.png)
 
+![Mode bersepeda (simulasi)](docs/navigasi.png)
+
 ## Menjalankan
 
 ```
