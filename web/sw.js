@@ -21,10 +21,13 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("fetch", (e) => {
   const req = e.request, url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== location.origin || url.pathname.includes("/data/")) return;
+  // network first: cache-first kept serving the old page and scripts after a deploy until a
+  // second visit, so a new feature looked missing. The cache is only for when there is no connection.
   e.respondWith((async () => {
-    const hit = await caches.match(req, { ignoreSearch: true });
-    if (hit) return hit;
     try { return await fetch(req); }
-    catch { return req.mode === "navigate" ? (await caches.match("index.html")) : Response.error(); }
+    catch {
+      const hit = await caches.match(req, { ignoreSearch: true });
+      return hit || (req.mode === "navigate" ? (await caches.match("index.html")) : Response.error());
+    }
   })());
 });
