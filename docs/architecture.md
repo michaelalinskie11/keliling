@@ -36,15 +36,22 @@ Angka di panah adalah nomor skrip di `scripts/`. Skrip 06 menyusun folder deploy
 
 | Array | Tipe | Isi |
 |---|---|---|
+Versi 2 (header `"v": 2`):
+
+| Array | Tipe | Isi |
+|---|---|---|
 | `lon`, `lat`, `elev` | f32 | per simpul |
 | `indptr` | i32 | indeks CSR, n+1 |
 | `dst` | i32 | simpul tujuan per ruas |
-| `length`, `grade`, `road` | f32 | meter, persen, faktor jalan |
-| `cls`, `surf` | i32 | golongan kelas jalan dan permukaan (0–3) |
-| `shade` | u8 | persen ruas yang teduh (0–100) |
-| `name` | u32 | indeks ke `names.json` |
-| `geomOff` | u32 | awal geometri tiap ruas, m+1 |
-| `geomD` | i16 | selisih koordinat (derajat × 1e6) |
+| `own` | u8 | 1 kalau ruas menyimpan datanya sendiri, 0 kalau ia cerminan ruas kebalikannya |
+| `length`, `grade`, `road` | f32 | per ruas `own`: meter, persen, faktor jalan |
+| `cls`, `surf` | u8 | per ruas `own`: golongan kelas jalan dan permukaan (0–3) |
+| `shade` | u8 | per ruas `own`: persen ruas yang teduh (0–100) |
+| `name` | u32 | per ruas `own`: indeks ke `names.json` |
+| `geomN` | u16 | per ruas `own`: jumlah titik geometri |
+| `geomD` | i16 | per ruas `own`: selisih koordinat (derajat × 1e6) |
+
+Jalan dua arah adalah dua ruas yang saling mencerminkan: panjang, faktor jalan, kelas, permukaan, keteduhan, dan nama sama, kemiringan berlawanan tanda, geometri terbalik. Hanya satu dari pasangan itu yang disimpan, dan pembaca membangun yang lain. Eksporter hanya menandai ruas sebagai cerminan kalau semua nilainya persis sama, jadi tidak ada yang hilang: graf hasil baca versi 2 identik larik demi larik dengan versi 1. 54% ruas disimpan, dan berkasnya turun dari 7,0 ke 4,6 MB. Versi 1 (tanpa `own`, semua ruas disimpan, `geomOff` sebagai pengganti `geomN`) masih bisa dibaca.
 
 Ruas diurutkan menurut simpul asal, lalu tujuan. Karena itu `src` bisa dibangun ulang dari `indptr`, dan ruas kebalikan (`rev`) dicari dengan binary search, jadi keduanya tidak perlu dikirim. Pembacanya ada dua: `Engine.parse` di `web/engine.js` dan `src/graph_bin.py`. Yang kedua membuat Python bisa jalan dari berkas yang sama tanpa mengunduh OSM, dan itulah yang dipakai tes.
 

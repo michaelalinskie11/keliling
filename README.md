@@ -57,7 +57,7 @@ FABDEM V1-2, tile `S07E107` dan `S08E107`, disimpan sebagai `data/fabdem/S07E107
 
 ## Deploy
 
-Situs ini statis: tidak ada server. Mesin rute ada di `web/engine.js` dan berjalan di browser pengunjung lewat Web Worker. Graf jalan dikirim sebagai satu berkas biner terkompresi (`graph.bin.gz`, 7,0 MB), JSON peta dikirim terkompresi (3,2 MB). Satu pencarian memproses sekitar 1,40 juta simpul. Di laptop pengembangan itu antara 0,2 dan 1,2 detik, tergantung kondisi mesin hari itu.
+Situs ini statis: tidak ada server. Mesin rute ada di `web/engine.js` dan berjalan di browser pengunjung lewat Web Worker. Graf jalan dikirim sebagai satu berkas biner terkompresi (`graph.bin.gz`, 4,6 MB; jalan dua arah hanya disimpan sekali), JSON peta dikirim terkompresi (3,2 MB). Satu pencarian memproses sekitar 1,40 juta simpul. Di laptop pengembangan itu antara 0,2 dan 1,2 detik, tergantung kondisi mesin hari itu.
 
 Versi pertama memakai server Python (`server.py`, masih ada untuk pengembangan lokal), tapi hosting gratis untuk server makin jarang dan server tidur saat sepi. Memindahkan mesinnya ke browser membuat situs bisa dihosting gratis di mana saja, tanpa jeda menyala.
 

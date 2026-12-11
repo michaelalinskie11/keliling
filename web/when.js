@@ -69,8 +69,10 @@ const When = (() => {
     const km = +$("km").value || 25;
     const list = carFree(departure(), (km / RIDE_KMH) * 3600);
     $("departDesc").hidden = !list.length;
+    $("departDesc").dataset.names = list.map((c) => c.name).join(", ");
     if (list.length)
       $("departDesc").textContent = `Saat itu ${list.map((c) => `${c.name} (${c.where}, ${hours(c)})`).join(" dan ")} bebas kendaraan. Rute akan lebih suka lewat sana. ${CHECKED}`;
+    if (typeof moreSummary === "function") moreSummary();
   }
 
   /* -------------------------------------------------------- weather */

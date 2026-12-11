@@ -243,6 +243,19 @@ input[type=range]:focus-visible { outline: 3px solid var(--merah); outline-offse
 #pSvg .cat { fill: var(--merah); font-weight: 850; }
 #pSvg .dotnum { fill: #fff; font-weight: 850; font-size: 9px; }
 
+/* ---------- folded options ---------- */
+.more { margin-top: 26px; border-top: 2px solid var(--aspal); border-bottom: 2px solid var(--aspal); }
+.more summary { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; padding: 11px 0 12px; cursor: pointer; list-style: none; }
+.more summary::-webkit-details-marker { display: none; }
+.more summary::before { content: "+"; font-weight: 800; width: 12px; }
+.more[open] summary::before { content: "–"; }
+.more-title { font-weight: 800; font-size: 15px; }
+.more-sum { font-size: 13.5px; font-weight: 650; background: var(--kuning); padding: 0 7px; border-radius: 4px; }
+.more-sum:empty { display: none; }
+.more-body { display: grid; gap: 18px; padding: 4px 0 18px; }
+.more .depart { margin-top: 0; }
+.more .t-desc { min-height: 0; }
+
 /* ---------- own tracks ---------- */
 .fresh-row { display: flex; gap: 14px; margin-top: 6px; }
 .linkish { all: unset; cursor: pointer; font-size: 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }

@@ -13,11 +13,6 @@
 <!-- the host serves HTTP/1.1 with six connections: start the two big jobs first, load small extras later -->
 <script src="build.js"></script>
 <script src="store.js"></script>
-<script>
-  window.graphJob = Store.graph("data/graph/");
-  window.graphJob.catch(() => {});              // the page reports the failure itself
-  window.routeWorker = new Worker("worker.js");
-</script>
 </head>
 <body>
 
@@ -77,19 +72,31 @@
             <label><input type="radio" name="mode" value="climb"><span>Menanjak</span></label>
           </div>
           <p class="m-desc" id="modeDesc">Tanjakan boleh, asal tidak lama.</p>
-          <label class="toggle"><input type="checkbox" id="shade"><span>Utamakan jalan teduh</span></label>
-          <label class="toggle"><input type="checkbox" id="fresh" disabled><span>Utamakan jalan yang belum pernah dilewati</span></label>
-          <p class="m-desc t-desc">Muat jejak GPX dari Strava, Garmin, atau aplikasi lain. Jejaknya hanya disimpan di perangkat ini, tidak dikirim ke mana pun.</p>
-          <p class="fresh-row">
-            <button type="button" class="linkish" id="gpxIn">Muat GPX</button>
-            <button type="button" class="linkish" id="freshClear" hidden>Hapus jejak</button>
-            <input type="file" id="gpxFile" accept=".gpx,application/gpx+xml" multiple hidden>
-          </p>
-          <p class="m-desc t-desc" id="freshSum" hidden></p>
-          <label class="depart">Berangkat <select id="depart"><option value="">Sekarang</option></select></label>
-          <p class="m-desc t-desc" id="departDesc" hidden></p>
-          <p class="m-desc t-desc" id="shadeDesc" hidden>Lewat jalan yang berpohon atau diapit bangunan tinggi. Pohon rindang Bandung kebanyakan di utara, jadi rutenya biasanya lebih menanjak.</p>
         </section>
+
+        <details class="more" id="more">
+          <summary><span class="more-title">Pilihan lain</span> <span class="more-sum" id="moreSum"></span></summary>
+          <div class="more-body">
+            <div class="opt">
+              <label class="toggle"><input type="checkbox" id="shade"><span>Utamakan jalan teduh</span></label>
+              <p class="m-desc t-desc" id="shadeDesc" hidden>Lewat jalan yang berpohon atau diapit bangunan tinggi. Pohon rindang Bandung kebanyakan di utara, jadi rutenya biasanya lebih menanjak.</p>
+            </div>
+            <div class="opt">
+              <label class="toggle"><input type="checkbox" id="fresh" disabled><span>Utamakan jalan yang belum pernah dilewati</span></label>
+              <p class="m-desc t-desc">Muat jejak GPX dari Strava, Garmin, atau aplikasi lain. Jejaknya hanya disimpan di perangkat ini, tidak dikirim ke mana pun.</p>
+              <p class="fresh-row">
+                <button type="button" class="linkish" id="gpxIn">Muat GPX</button>
+                <button type="button" class="linkish" id="freshClear" hidden>Hapus jejak</button>
+                <input type="file" id="gpxFile" accept=".gpx,application/gpx+xml" multiple hidden>
+              </p>
+              <p class="m-desc t-desc" id="freshSum" hidden></p>
+            </div>
+            <div class="opt">
+              <label class="depart">Berangkat <select id="depart"><option value="">Sekarang</option></select></label>
+              <p class="m-desc t-desc" id="departDesc" hidden></p>
+            </div>
+          </div>
+        </details>
 
         <button type="submit" id="go">Carikan rute</button>
       </form>
@@ -205,6 +212,13 @@
 </div>
 
 <script src="vendor/maplibre-gl.js"></script>
+<script>
+  // the road data (4.6 MB) starts only once the map library is in, so on a slow
+  // connection the map shows first instead of both crawling in together
+  window.graphJob = Store.graph("data/graph/");
+  window.graphJob.catch(() => {});              // the page reports the failure itself
+  window.routeWorker = new Worker("worker.js");
+</script>
 <script src="bike.js"></script>
 <script src="when.js"></script>
 <script src="app.js"></script>

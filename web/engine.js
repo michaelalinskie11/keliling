@@ -24,17 +24,67 @@
   // street continuity: an edge on a short or unnamed street costs up to 1 + CONT_K
   // times more than one on a long named street (see streetLength)
   const CONT_K = 3, CONT_L = 800;
-  const OPEN_ROAD = 0.7;
-  const FRESH_W = 2;         // an edge already ridden costs this many times more in "new streets" mode     // road factor of a street while it is car-free (a cycleway is 0.8)
+  const OPEN_ROAD = 0.7;     // road factor of a street while it is car-free (a cycleway is 0.8)
+  const FRESH_W = 2;         // an edge already ridden costs this many times more in "new streets" mode
 
   /* ------------------------------------------------------------ loading */
+
+  /* Format 2 stores one edge of each mirrored two-way pair (see scripts/07_export_graph.py).
+     Spread the stored values back over every edge: a mirrored edge takes its reverse's
+     values, grade negated and geometry reversed. After this G looks like format 1, with
+     geomD holding deltas for every edge, so the rest of parse() does not care. */
+  function unmirror(G) {
+    const { m, own, rev, src } = G;
+    const at = new Int32Array(m);              // index into the stored arrays
+    let k = 0;
+    for (let e = 0; e < m; e++) at[e] = own[e] ? k++ : -1;
+    for (let e = 0; e < m; e++) if (!own[e]) at[e] = at[rev[e]];
+    const spread = (arr, T) => { const out = new T(m); for (let e = 0; e < m; e++) out[e] = arr[at[e]]; return out; };
+    G.length = spread(G.length, Float32Array);
+    G.road = spread(G.road, Float32Array);
+    G.cls = spread(G.cls, Uint8Array);
+    G.surf = spread(G.surf, Uint8Array);
+    G.shade = spread(G.shade, Uint8Array);
+    G.name = spread(G.name, Uint32Array);
+    const grade = spread(G.grade, Float32Array);
+    for (let e = 0; e < m; e++) if (!own[e]) grade[e] = -grade[e];
+    G.grade = grade;
+
+    // geometry: absolute points of the stored edges first, then every edge's deltas
+    const n = spread(G.geomN, Uint32Array);
+    const off = new Uint32Array(m + 1);
+    for (let e = 0; e < m; e++) off[e + 1] = off[e] + n[e];
+    const sOff = new Uint32Array(k + 1);
+    for (let e = 0, j = 0; e < m; e++) if (own[e]) { sOff[j + 1] = sOff[j] + n[e]; j++; }
+    const abs = new Int32Array(2 * sOff[k]);
+    for (let e = 0, j = 0; e < m; e++) {
+      if (!own[e]) continue;
+      let x = Math.round(G.lon[src[e]] * 1e6), y = Math.round(G.lat[src[e]] * 1e6);
+      for (let p = sOff[j]; p < sOff[j + 1]; p++) { x += G.geomD[2 * p]; y += G.geomD[2 * p + 1]; abs[2 * p] = x; abs[2 * p + 1] = y; }
+      j++;
+    }
+    const gd = new Int16Array(2 * off[m]);
+    for (let e = 0; e < m; e++) {
+      const j = at[e], a = sOff[j], cnt = n[e], fwd = own[e];
+      let px = Math.round(G.lon[src[e]] * 1e6), py = Math.round(G.lat[src[e]] * 1e6);
+      for (let i = 0; i < cnt; i++) {
+        const p = fwd ? a + i : a + cnt - 1 - i;
+        const x = abs[2 * p], y = abs[2 * p + 1];
+        gd[2 * (off[e] + i)] = x - px; gd[2 * (off[e] + i) + 1] = y - py;
+        px = x; py = y;
+      }
+    }
+    G.geomOff = off;
+    G.geomD = gd;
+    delete G.own; delete G.geomN;
+  }
 
   function parse(buffer, names) {
     const dv = new DataView(buffer);
     const hlen = dv.getUint32(0, true);
     const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, hlen)));
     const base = 4 + hlen;
-    const ctor = { f32: Float32Array, i32: Int32Array, u32: Uint32Array, i16: Int16Array, u8: Uint8Array };
+    const ctor = { f32: Float32Array, i32: Int32Array, u32: Uint32Array, i16: Int16Array, u16: Uint16Array, u8: Uint8Array };
     const G = { n: header.n, m: header.m, names };
     for (const a of header.arrays) G[a.k] = new ctor[a.t](buffer, base + a.o, a.l);
 
@@ -56,6 +106,7 @@
         }
       }
       G.rev = rev;
+      if (header.v === 2) unmirror(G);
       // ... and absolute coordinates, rebuilt from the deltas
       const gd = G.geomD, geom = new Int32Array(gd.length);
       for (let e = 0; e < m; e++) {

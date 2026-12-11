@@ -110,6 +110,7 @@ const Tracks = (() => {
     state.fresh = on;
     $("fresh").checked = on;
     if (map.getLayer("ridden")) map.setLayoutProperty("ridden", "visibility", on ? "visible" : "none");
+    moreSummary();
   }
 
   async function sendToEngine(pts, files) {
@@ -128,7 +129,7 @@ const Tracks = (() => {
       try {
         const t = thin(parseGPX(await f.text()));
         if (!t.pts.length) { skipped++; continue; }
-        add.push(...t.pts);
+        for (const v of t.pts) add.push(v);     // not push(...pts): a long ride overflows the argument limit
         files.push({ name: f.name, size: f.size, km: t.km });
       } catch { skipped++; }
     }
@@ -152,7 +153,10 @@ const Tracks = (() => {
   }
 
   $("gpxIn").addEventListener("click", () => $("gpxFile").click());
-  $("gpxFile").addEventListener("change", (e) => { addFiles([...e.target.files]); e.target.value = ""; });
+  $("gpxFile").addEventListener("change", (e) => {
+    addFiles([...e.target.files]).catch((err) => toast(`Jejak gagal dimuat: ${err.message}`));
+    e.target.value = "";
+  });
   $("freshClear").addEventListener("click", clearAll);
   $("fresh").addEventListener("change", (e) => setFresh(e.target.checked));
 

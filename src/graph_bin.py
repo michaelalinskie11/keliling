@@ -31,7 +31,7 @@ GRAPH_DIR = ROOT / "web" / "data" / "graph"
 BIN_PATH = GRAPH_DIR / "graph.bin.gz"
 NAMES_PATH = GRAPH_DIR / "names.json"
 
-_CTOR = {"f32": np.float32, "i32": np.int32, "u32": np.uint32, "i16": np.int16, "u8": np.uint8}
+_CTOR = {"f32": np.float32, "i32": np.int32, "u32": np.uint32, "i16": np.int16, "u16": np.uint16, "u8": np.uint8}
 
 
 def _parse(buffer: bytes, names: list[str]) -> dict:
@@ -44,11 +44,27 @@ def _parse(buffer: bytes, names: list[str]) -> dict:
     hlen = int.from_bytes(buffer[:4], "little")
     header = json.loads(buffer[4:4 + hlen].decode("utf-8"))
     base = 4 + hlen
-    G: dict = {"n": header["n"], "m": header["m"], "names": names}
+    G: dict = {"v": header.get("v", 1), "n": header["n"], "m": header["m"], "names": names}
     for a in header["arrays"]:
         dt = _CTOR[a["t"]]
         G[a["k"]] = np.frombuffer(buffer, dt, a["l"], base + a["o"])
     return G
+
+
+def _absolute(d: np.ndarray, counts: np.ndarray, ax: np.ndarray, ay: np.ndarray) -> list:
+    """Per-edge absolute geometry (degrees) from int16 deltas, all edges at once.
+
+    d holds (dx, dy) rows back to back, counts[i] rows per edge, the first row of each
+    edge relative to its anchor (ax[i], ay[i]). A running sum over everything, minus
+    the running sum just before each edge starts, gives each edge's own running sum."""
+    starts = np.concatenate([[0], np.cumsum(counts)[:-1]])
+    d = d.copy()
+    d[starts[counts > 0], 0] += ax[counts > 0]
+    d[starts[counts > 0], 1] += ay[counts > 0]
+    cs = np.cumsum(d, axis=0)
+    before = np.vstack([[0, 0], cs])[starts]           # running sum before each edge
+    pts = (cs - np.repeat(before, counts, axis=0)) / 1e6
+    return np.split(pts, np.cumsum(counts)[:-1])
 
 
 def _rebuild(G: dict) -> Network:
@@ -88,21 +104,27 @@ def _rebuild(G: dict) -> Network:
     # absolute geometry from deltas, anchored on the source node's coordinate.
     # the JS side rounds source coords to 1e-6 before anchoring; match that.
     lon32, lat32 = G["lon"], G["lat"]
-    lon_s = np.floor(lon32[src].astype(np.float64) * 1e6 + 0.5)
-    lat_s = np.floor(lat32[src].astype(np.float64) * 1e6 + 0.5)
-    geom_d = G["geomD"]
-    geom_off = G["geomOff"]
-    geoms: list = []
-    for e in range(m):
-        p0, p1 = int(geom_off[e]), int(geom_off[e + 1])
-        pts = np.empty((p1 - p0, 2), dtype=np.float64)
-        x, y = float(lon_s[e]), float(lat_s[e])
-        for k in range(p1 - p0):
-            x += float(geom_d[2 * k])
-            y += float(geom_d[2 * k + 1])
-            pts[k, 0] = x / 1e6
-            pts[k, 1] = y / 1e6
-        geoms.append(pts)
+    lon_s = np.floor(lon32[src].astype(np.float64) * 1e6 + 0.5).astype(np.int64)
+    lat_s = np.floor(lat32[src].astype(np.float64) * 1e6 + 0.5).astype(np.int64)
+    d = G["geomD"].astype(np.int64).reshape(-1, 2)
+
+    if G["v"] == 2:
+        # one edge of each mirrored two-way pair is stored (scripts/07_export_graph.py):
+        # the other takes its values, grade negated and geometry reversed
+        own = G["own"].astype(bool)
+        at = np.full(m, -1, dtype=np.int64)
+        at[own] = np.arange(own.sum())
+        at[~own] = at[rev[~own]]
+        for k in ("length", "grade", "road", "cls", "surf", "shade", "name"):
+            G[k] = G[k][at]
+        G["grade"] = np.where(own, G["grade"], -G["grade"]).astype(np.float32)
+        G["cls"], G["surf"] = G["cls"].astype(np.int32), G["surf"].astype(np.int32)
+        own_ids = np.flatnonzero(own)
+        stored = _absolute(d, G["geomN"].astype(np.int64), lon_s[own_ids], lat_s[own_ids])
+        geoms = [stored[at[e]] if own[e] else stored[at[e]][::-1] for e in range(m)]
+    else:
+        geom_off = G["geomOff"].astype(np.int64)
+        geoms = _absolute(d, np.diff(geom_off), lon_s, lat_s)
 
     # edge_index is keyed by (src, dst) pairs; loops.py looks up route legs by it
     edge_index = {(int(src[e]), int(dst[e])): e for e in range(m)}

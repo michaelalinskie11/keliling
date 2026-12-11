@@ -346,6 +346,18 @@ function setShade(on) {
   state.shade = on;
   $("shade").checked = on;
   $("shadeDesc").hidden = !on;
+  moreSummary();
+}
+
+// what is switched on under "Pilihan lain", so it shows while folded
+function moreSummary() {
+  const on = [];
+  if (state.shade) on.push("teduh");
+  if (state.fresh) on.push("jalan baru");
+  const d = $("depart");
+  if (d.value) on.push(d.options[d.selectedIndex].text);
+  if (!$("departDesc").hidden && $("departDesc").dataset.names) on.push($("departDesc").dataset.names);
+  $("moreSum").textContent = on.join(" · ");
 }
 $("shade").addEventListener("change", (e) => setShade(e.target.checked));
 
