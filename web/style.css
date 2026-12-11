@@ -112,6 +112,13 @@ input[type=range]:focus-visible { outline: 3px solid var(--merah); outline-offse
 .modes label:has(input:checked) { background: var(--aspal); color: var(--kuning); }
 .modes label:has(input:focus-visible) { outline: 3px solid var(--merah); outline-offset: -5px; }
 .m-desc { margin-top: 10px; font-size: 14px; color: var(--abu); min-height: 2.9em; }
+.toggle { display: flex; align-items: center; gap: 10px; margin-top: 4px; font-weight: 700; font-size: 14.5px; cursor: pointer; width: fit-content; }
+.toggle input { appearance: none; margin: 0; width: 38px; height: 22px; border: 2px solid var(--aspal); border-radius: 999px; position: relative; cursor: pointer; flex: none; background: var(--kertas); }
+.toggle input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--aspal); transition: transform .15s; }
+.toggle input:checked { background: var(--aspal); }
+.toggle input:checked::after { background: var(--kuning); transform: translateX(16px); }
+.toggle input:focus-visible { outline: 3px solid var(--merah); outline-offset: 2px; }
+.t-desc { min-height: 0; }
 
 #go {
   display: block; width: 100%; margin-top: 30px; padding: 15px 0 16px; cursor: pointer;

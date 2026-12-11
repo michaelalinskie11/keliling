@@ -31,7 +31,7 @@ GRAPH_DIR = ROOT / "web" / "data" / "graph"
 BIN_PATH = GRAPH_DIR / "graph.bin.gz"
 NAMES_PATH = GRAPH_DIR / "names.json"
 
-_CTOR = {"f32": np.float32, "i32": np.int32, "u32": np.uint32, "i16": np.int16}
+_CTOR = {"f32": np.float32, "i32": np.int32, "u32": np.uint32, "i16": np.int16, "u8": np.uint8}
 
 
 def _parse(buffer: bytes, names: list[str]) -> dict:
@@ -118,6 +118,7 @@ def _rebuild(G: dict) -> Network:
         cls=G["cls"], surf=G["surf"], rev=rev,
         names=name_list, highway=[], geoms=geoms,
         indptr=indptr, edge_index=edge_index,
+        shade=G["shade"] / 100.0 if "shade" in G else None,
     )
 
 

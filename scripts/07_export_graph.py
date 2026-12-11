@@ -55,6 +55,7 @@ arrays = {
     "road": net.road.astype(np.float32),
     "cls": net.cls.astype(np.int32),
     "surf": net.surf.astype(np.int32),
+    "shade": np.round(net.shade * 100).astype(np.uint8),   # percent of the edge in shade
     "name": name_idx,
     "geomOff": geom_off,
     "geomD": geom_d,
@@ -62,7 +63,7 @@ arrays = {
 
 header = {"n": n, "m": m, "arrays": []}
 blob = bytearray()
-dtype_names = {np.dtype("float32"): "f32", np.dtype("int32"): "i32", np.dtype("uint32"): "u32", np.dtype("int16"): "i16"}
+dtype_names = {np.dtype("float32"): "f32", np.dtype("int32"): "i32", np.dtype("uint32"): "u32", np.dtype("int16"): "i16", np.dtype("uint8"): "u8"}
 for key, arr in arrays.items():
     header["arrays"].append({"k": key, "t": dtype_names[arr.dtype], "o": len(blob), "l": int(arr.size)})
     blob += arr.tobytes()

@@ -16,10 +16,10 @@ Dijkstra dengan binary heap di atas array CSR (`indptr`, `dst`), dengan tiga pen
 
 ## Kenapa bukan yang lain
 
-- **A\*** hanya mempercepat pencarian satu tujuan. Pohon dari titik awal tetap butuh Dijkstra, dan di situlah sebagian besar pekerjaannya. Untuk ruas tengah, A* memeriksa 2,6–3,5× lebih sedikit simpul (lihat `docs/algorithm-comparison.md`), jadi layak dipasang kalau ruas tengah menjadi hambatan.
+- **A\*** hanya mempercepat pencarian satu tujuan, jadi pohon dari titik awal tetap butuh Dijkstra. Untuk ruas tengah, A* memeriksa 2,0–3,4× lebih sedikit simpul (lihat `docs/algorithm-comparison.md`), jadi layak dipasang kalau ruas tengah menjadi hambatan.
 - **CH** butuh pra-proses setiap kali data jalan berubah, dan biaya ruas berubah per watak rute (santai, sedang, menanjak), jadi perlu tiga hierarki. Terlalu berat untuk satu kota.
-- **Dua arah** belum dicoba di JavaScript. Versi Python-nya tidak konsisten (lihat dokumen perbandingan).
+- **Dua arah** memeriksa 2,0–2,7× lebih sedikit simpul di versi Python, dan paling cepat membuktikan bahwa sebuah tujuan tidak terjangkau. Belum ada versi JavaScript-nya.
 
 ## Akibatnya
 
-Satu permintaan memeriksa sekitar 1,35 juta simpul (median 12 kasus uji). Di laptop pengembangan itu antara 0,2 dan 1,2 detik, tergantung kondisi mesin hari itu. Kalau cakupan diperluas ke banyak kota, keputusan ini perlu dibuka lagi.
+Satu permintaan memeriksa sekitar 1,46 juta simpul (median 12 kasus uji). Di laptop pengembangan itu antara 0,2 dan 1,2 detik, tergantung kondisi mesin hari itu. Kalau cakupan diperluas ke banyak kota, keputusan ini perlu dibuka lagi.

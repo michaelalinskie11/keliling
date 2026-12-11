@@ -24,6 +24,12 @@ MODES = {
     "climb":    dict(max_grade=10.0, hill_w=0.8, steep=12.0),
 }
 
+# how much the climb character rewards total ascent (per 30 m/km of target, capped at 1.5x).
+# 0.35 was enough while the surface model's roofs added fake climbing to every street;
+# on FABDEM's bare ground it let flat loops win, so it is larger now.
+CLIMB_BONUS = 0.8
+LEN_TOLERANCE = 0.12
+
 DETOUR = 1.35        # first guess: road distance / straight-line distance
 REUSE_PENALTY = 4.0  # multiplier on edges already ridden in this loop
 
@@ -123,9 +129,10 @@ def _evaluate(net: Network, nodes: list[int], mode: str, target_m: float, bearin
     r = Route(nodes, edges, total / 1000, ascent, descent, max_up, steep_share, overlap, bearing,
               profile=(d / 1000, z))
     len_err = abs(total - target_m) / target_m
+    r.len_err = len_err
     r.score = 3.0 * len_err + 1.6 * overlap + 1.2 * steep_share
     if mode == "climb":
-        r.score -= 0.35 * min(ascent / (target_m / 1000 * 30), 1.5)
+        r.score -= CLIMB_BONUS * min(ascent / (target_m / 1000 * 30), 1.5)
     return r
 
 
@@ -240,6 +247,8 @@ def generate(net: Network, lon: float, lat: float, length_km: float, mode: str =
         better = _evaluate(net, nodes, mode, target_m, r.bearing) if nodes else None
         refined.append(better if better is not None and better.score < r.score else r)
     pool = sorted(refined + [t[0] for t in found[8:]], key=lambda r: r.score)
+    # a loop far off the asked distance is offered only when nothing closer is left
+    pool = [r for r in pool if r.len_err <= LEN_TOLERANCE] + [r for r in pool if r.len_err > LEN_TOLERANCE]
 
     chosen: list[Route] = []
     sets: list[set] = []

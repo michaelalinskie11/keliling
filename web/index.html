@@ -64,6 +64,8 @@
             <label><input type="radio" name="mode" value="climb"><span>Menanjak</span></label>
           </div>
           <p class="m-desc" id="modeDesc">Tanjakan boleh, asal tidak lama.</p>
+          <label class="toggle"><input type="checkbox" id="shade"><span>Utamakan jalan teduh</span></label>
+          <p class="m-desc t-desc" id="shadeDesc" hidden>Lewat jalan yang berpohon atau diapit bangunan tinggi. Pohon rindang Bandung kebanyakan di utara, jadi rutenya biasanya lebih menanjak.</p>
         </section>
 
         <button type="submit" id="go">Carikan rute</button>
@@ -98,7 +100,7 @@
       </section>
 
       <footer class="colophon">
-        <p>Jalan dari OpenStreetMap, elevasi dari Copernicus GLO-30. Kemiringan dihitung dari model permukaan 30 m, jadi di gang sempit dan di bawah pepohonan bisa meleset beberapa persen. Perkiraan waktu memakai pesepeda rata-rata, bukan data Anda.</p>
+        <p>Jalan dari OpenStreetMap. Elevasi dari FABDEM, versi Copernicus GLO-30 yang pohon dan bangunannya sudah dihapus; resolusinya 30 m, jadi kemiringan di gang sempit bisa meleset beberapa persen. Keteduhan adalah selisih kedua model itu. Perkiraan waktu memakai pesepeda rata-rata, bukan data Anda.</p>
         <p><a href="dashboard.html">Peta tanjakan seluruh Bandung</a>. Dibuat di Bandung.</p>
       </footer>
     </div>
@@ -110,7 +112,7 @@
       <button type="button" data-base="atlas" aria-pressed="true">Atlas</button>
       <button type="button" data-base="osm" aria-pressed="false">OpenStreetMap</button>
     </div>
-    <p class="credit">© OpenStreetMap, Copernicus DEM</p>
+    <p class="credit">© OpenStreetMap, Copernicus DEM, FABDEM</p>
     <p class="toast" id="toast" hidden></p>
 
     <section class="profile" id="profile" hidden>

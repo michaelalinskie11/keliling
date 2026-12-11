@@ -6,6 +6,8 @@ Skrip: `scripts/compare_algorithms.py`. Hasil mentah: `docs/algorithm-experiment
 
 ## Hasil
 
+Diukur pada graf dengan elevasi Copernicus, sebelum pindah ke FABDEM.
+
 Enam kasus yang tujuannya terjangkau:
 
 | Kasus | Dijkstra | A* | Dua arah |
@@ -32,6 +34,6 @@ Versi awal dokumen ini menyalahkan faktor turunan sebagai penyebabnya. Itu kelir
 ## Kesimpulan
 
 - Untuk pohon dari titik awal, tetap Dijkstra: A* dan dua arah hanya berguna untuk satu tujuan.
-- Untuk ruas tengah, A* adalah pengganti termurah: satu fungsi, hasilnya sama persis, dan pekerjaannya turun sekitar tiga kali lipat. Satu permintaan memproses sekitar 1,35 juta simpul, dan 36 pencarian ruas tengah kemungkinan besar penyumbang terbesarnya (belum dipisah dalam pengukuran). Ini kandidat optimasi pertama kalau mesin terasa lambat di ponsel.
+- Untuk ruas tengah, A* adalah pengganti termurah: satu fungsi, hasilnya sama persis, dan pekerjaannya turun sekitar tiga kali lipat. Satu permintaan memproses sekitar 1,46 juta simpul, dan 36 pencarian ruas tengah kemungkinan besar penyumbang terbesarnya (belum dipisah dalam pengukuran). Ini kandidat optimasi pertama kalau mesin terasa lambat di ponsel.
 - Dua arah menarik untuk kandidat yang tidak punya jalan, karena cepat membuktikannya. Belum ada versi JavaScript-nya.
 - Contraction Hierarchies tidak dicoba. Biaya berubah per watak rute, jadi butuh tiga hierarki, dan untuk satu kota itu tidak sepadan.

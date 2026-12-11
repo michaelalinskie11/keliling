@@ -32,13 +32,17 @@
   .bar-row .bar { height:14px; background:var(--yellow); border-radius:2px; min-width:2px; }
   .bar-row .val { font-variant-numeric:tabular-nums; }
   a.back { color:var(--ink); text-decoration:underline; }
+  .views { display:flex; border:2px solid var(--ink); border-radius:999px; overflow:hidden; margin:2px 0 10px; }
+  .views button { flex:1; font:inherit; font-weight:700; font-size:.9rem; padding:6px 0; border:0; background:none; color:var(--ink); cursor:pointer; }
+  .views button + button { border-left:2px solid var(--ink); }
+  .views button[aria-pressed="true"] { background:var(--ink); color:var(--yellow); }
   @media (max-width:760px){ html, body { height:auto; } .wrap{grid-template-columns:1fr} #map{height:60vh} }
 </style>
 </head>
 <body>
 <header>
   <h1>Peta tanjakan Bandung</h1>
-  <p>Setiap ruas jalan yang dipakai <a class="back" href="index.html">Keliling</a> untuk mencari rute, diwarnai menurut kemiringannya. Angka di samping dihitung dari graf yang sama.</p>
+  <p>Setiap ruas jalan yang dipakai <a class="back" href="index.html">Keliling</a> untuk mencari rute, diwarnai menurut kemiringan atau keteduhannya. Angka di samping dihitung dari graf yang sama.</p>
 </header>
 
 <div id="loading">Memuat jalan (7 MB, sekali saja; kalau sudah pernah membuka Keliling, diambil dari penyimpanan browser)</div>
@@ -46,6 +50,15 @@
 <div class="wrap" hidden id="app">
   <div id="map"></div>
   <aside>
+    <div class="views" role="group" aria-label="Tampilan peta">
+      <button type="button" data-view="grade" aria-pressed="true">Kemiringan</button>
+      <button type="button" data-view="shade" aria-pressed="false">Keteduhan</button>
+    </div>
+    <div class="legend" data-for="shade" hidden>
+      <span><i style="background:#2f4a2a"></i>teduh, lebih dari 60%</span>
+      <span><i style="background:#7d9a72"></i>sebagian, 30 sampai 60%</span>
+      <p style="margin:4px 0 0;font-size:.78rem">Ditaksir dari selisih model permukaan Copernicus (dengan pohon dan atap) dan FABDEM (tanah saja), 15 m ke kiri dan kanan jalan. Belum dicocokkan dengan pengamatan di jalan.</p>
+    </div>
     <h2>Jaringan</h2>
     <div id="netStats"></div>
 

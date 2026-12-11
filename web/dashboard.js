@@ -31,12 +31,13 @@ const once = (G, e) => G.rev[e] < 0 || e < G.rev[e];
 const km = (v) => Math.round(v).toLocaleString("id-ID") + " km";
 
 function netStats(G) {
-  let oneway = 0, total = 0, steep = 0;
+  let oneway = 0, total = 0, steep = 0, shaded = 0;
   for (let e = 0; e < G.m; e++) {
     if (G.rev[e] < 0) oneway++;
     if (!once(G, e)) continue;
     total += G.length[e];
     if (Math.abs(G.grade[e]) > 8) steep += G.length[e];
+    if (G.shade && G.shade[e] >= 60) shaded += G.length[e];
   }
   return [
     ["Simpul", G.n.toLocaleString("id-ID")],
@@ -44,6 +45,7 @@ function netStats(G) {
     ["Ruas satu arah", (oneway / G.m * 100).toFixed(1).replace(".", ",") + "%"],
     ["Panjang jalan", km(total / 1000)],
     ["Lebih curam dari 8%", km(steep / 1000)],
+    ["Teduh lebih dari 60%", km(shaded / 1000)],
   ];
 }
 
@@ -127,13 +129,36 @@ function climbHeatFeatures(G) {
   return { type: "FeatureCollection", features: feats };
 }
 
-function initMap(heatFC) {
+/* --- shade: streets where trees or buildings stand beside the road, two bands --- */
+const SHADE_BANDS = [{ min: 0.6, color: "#2f4a2a", name: "teduh (lebih dari 60%)" },
+                     { min: 0.3, color: "#7d9a72", name: "sebagian (30 sampai 60%)" }];
+function shadeFeatures(G) {
+  const lines = SHADE_BANDS.map(() => []);
+  if (!G.shade) return { type: "FeatureCollection", features: [] };
+  for (let e = 0; e < G.m; e++) {
+    if (!once(G, e)) continue;
+    const s = G.shade[e] / 100, b = SHADE_BANDS.findIndex((x) => s >= x.min);
+    if (b < 0) continue;
+    const coords = [];
+    for (let p = G.geomOff[e]; p < G.geomOff[e + 1]; p++)
+      coords.push([G.geom[2 * p] / 1e6, G.geom[2 * p + 1] / 1e6]);
+    lines[b].push(coords);
+  }
+  return { type: "FeatureCollection", features: lines.map((c, i) => ({
+    type: "Feature", geometry: { type: "MultiLineString", coordinates: c }, properties: { band: i } })) };
+}
+
+const GRADE_COLOR = ["interpolate", ["linear"], ["get", "grade"],
+  0, "#c3cbc2", 3, YELLOW, 6, "#f28c28", 9, RED, 12, "#5e1010"];
+
+function initMap(heatFC, shadeFC) {
   const map = new maplibregl.Map({
     container: "map",
     style: {
       version: 8,
       sources: {
         heat: { type: "geojson", data: heatFC },
+        shade: { type: "geojson", data: shadeFC },
         osm: { type: "raster", tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
                tileSize: 256, maxzoom: 19, attribution: "© OpenStreetMap contributors" },
       },
@@ -141,10 +166,12 @@ function initMap(heatFC) {
         { id: "paper", type: "background", paint: { "background-color": GROUND } },
         { id: "osm", type: "raster", source: "osm", layout: { visibility: "none" } },
         { id: "heat", type: "line", source: "heat",
-          paint: { "line-color": ["interpolate", ["linear"], ["get", "grade"],
-            0, "#c3cbc2", 3, YELLOW, 6, "#f28c28", 9, RED, 12, "#5e1010"],
+          paint: { "line-color": GRADE_COLOR,
             "line-width": ["interpolate", ["linear"], ["zoom"], 10, 0.4, 15, 2.4],
             "line-opacity": 0.85 } },
+        { id: "shade", type: "line", source: "shade", layout: { visibility: "none" },
+          paint: { "line-color": ["match", ["get", "band"], 0, SHADE_BANDS[0].color, SHADE_BANDS[1].color],
+            "line-width": ["interpolate", ["linear"], ["zoom"], 10, 0.6, 15, 3] } },
       ],
     },
     center: [107.62, -6.92], zoom: 11.5, minZoom: 10, maxZoom: 16,
@@ -161,6 +188,18 @@ function initMap(heatFC) {
       `<b>${f.properties.grade}%</b> · ${f.properties.len} m`).addTo(map);
   });
   map.on("mouseleave", "heat", () => { map.getCanvas().style.cursor = ""; popup.remove(); });
+
+  // switch between the two views: in the shade view every street is drawn plain grey underneath
+  document.querySelectorAll("[data-view]").forEach((btn) => btn.addEventListener("click", () => {
+    const shade = btn.dataset.view === "shade";
+    document.querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+    document.querySelectorAll("[data-for]").forEach((el) => { el.hidden = el.dataset.for !== btn.dataset.view; });
+    const apply = () => {
+      map.setPaintProperty("heat", "line-color", shade ? "#c3cbc2" : GRADE_COLOR);
+      map.setLayoutProperty("shade", "visibility", shade ? "visible" : "none");
+    };
+    if (map.isStyleLoaded()) apply(); else map.once("load", apply);
+  }));
   return map;
 }
 
@@ -191,12 +230,13 @@ if (isBrowser) {
       barsDiv(document.getElementById("surfBars"), surfComposition(G), SURF_NAMES, SURF_COLORS);
 
       // map heatmap
-      initMap(climbHeatFeatures(G));
+      initMap(climbHeatFeatures(G), shadeFeatures(G));
     } catch (err) {
+      document.getElementById("loading").hidden = false;
       document.getElementById("loading").textContent = "Gagal: " + err.message;
     }
   })();
 } else if (typeof module !== "undefined") {
   module.exports = { netStats, gradeHistogram, classComposition, surfComposition,
-    climbHeatFeatures, gradeColor, CLASS_NAMES, SURF_NAMES };
+    climbHeatFeatures, shadeFeatures, gradeColor, CLASS_NAMES, SURF_NAMES };
 }

@@ -1,8 +1,10 @@
-"""Minimal Copernicus DEM (float32, deflate + floating point predictor) reader.
+"""Minimal reader for float32 DEM GeoTIFFs: Copernicus GLO-30 and FABDEM.
 
 rasterio and imagecodecs ship DLLs that this machine's Application Control
 policy refuses to load, so the predictor decoding is done by hand with numpy.
-Format reference: Adobe TIFF Technical Note 3 (floating point predictor).
+Copernicus uses deflate + floating point predictor (3, Adobe TIFF Technical
+Note 3); FABDEM V1-2 uses deflate + horizontal differencing (2), which for
+32-bit samples is integer differencing on the raw 32-bit words.
 """
 from __future__ import annotations
 
@@ -13,7 +15,11 @@ import numpy as np
 import tifffile
 
 
-def _decode_chunk(raw: bytes, rows: int, width: int) -> np.ndarray:
+def _decode_chunk(raw: bytes, rows: int, width: int, predictor: int = 3, order: str = "<") -> np.ndarray:
+    if predictor == 2:
+        words = np.frombuffer(zlib.decompress(raw), dtype=order + "u4").reshape(rows, width)
+        words = np.cumsum(words, axis=1, dtype=np.uint32)   # wraps mod 2**32, as the encoder did
+        return words.view(np.float32) if order == "<" else words.byteswap().view(np.float32)
     buf = np.frombuffer(zlib.decompress(raw), dtype=np.uint8).reshape(rows, width * 4)
     # undo byte-wise horizontal differencing
     buf = np.cumsum(buf, axis=1, dtype=np.uint8)
@@ -26,7 +32,8 @@ def _decode_chunk(raw: bytes, rows: int, width: int) -> np.ndarray:
 def _read_tile(path):
     with tifffile.TiffFile(path) as tf:
         page = tf.pages[0]
-        assert page.compression == 8 and page.predictor == 3, "unexpected DEM encoding"
+        assert page.compression == 8 and page.predictor in (2, 3), "unexpected DEM encoding"
+        pred, order = page.predictor, tf.byteorder
         height, width = page.shape
         dx, dy, _ = page.tags["ModelPixelScaleTag"].value
         _, _, _, lon0, lat0, _ = page.tags["ModelTiepointTag"].value
@@ -37,7 +44,7 @@ def _read_tile(path):
             per_row = (width + tw - 1) // tw
             for i, (off, n) in enumerate(zip(page.dataoffsets, page.databytecounts)):
                 fh.seek(off)
-                tile = _decode_chunk(fh.read(n), th, tw)
+                tile = _decode_chunk(fh.read(n), th, tw, pred, order)
                 r, c = divmod(i, per_row)
                 r0, c0 = r * th, c * tw
                 h = min(th, height - r0)
@@ -49,7 +56,7 @@ def _read_tile(path):
                 fh.seek(off)
                 r0 = i * rps
                 h = min(rps, height - r0)
-                data[r0:r0 + h] = _decode_chunk(fh.read(n), h, width)
+                data[r0:r0 + h] = _decode_chunk(fh.read(n), h, width, pred, order)
     return data, lon0, lat0, dx, dy
 
 

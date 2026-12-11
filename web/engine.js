@@ -15,6 +15,12 @@
     climb:    { maxGrade: 10, hillW: 0.8, steep: 12 },
   };
   const REUSE_PENALTY = 4;
+  // reward for total ascent in the climb character; see CLIMB_BONUS in src/loops.py
+  const CLIMB_BONUS = 0.8;
+  const LEN_TOLERANCE = 0.12;
+  // "prefer shade": a street with no shade at all costs this much more than a fully
+  // shaded one. Stays >= 1 everywhere, so the A* lower bound still holds.
+  const SHADE_W = 2;
 
   /* ------------------------------------------------------------ loading */
 
@@ -23,7 +29,7 @@
     const hlen = dv.getUint32(0, true);
     const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, hlen)));
     const base = 4 + hlen;
-    const ctor = { f32: Float32Array, i32: Int32Array, u32: Uint32Array, i16: Int16Array };
+    const ctor = { f32: Float32Array, i32: Int32Array, u32: Uint32Array, i16: Int16Array, u8: Uint8Array };
     const G = { n: header.n, m: header.m, names };
     for (const a of header.arrays) G[a.k] = new ctor[a.t](buffer, base + a.o, a.l);
 
@@ -246,14 +252,16 @@
 
   /* -------------------------------------------------------------- costs */
 
-  function edgeCost(G, mode) {
+  function edgeCost(G, mode, shade = false) {
     const p = MODES[mode];
     const cost = new Float64Array(G.m);
+    const sh = shade && G.shade ? G.shade : null;   // percent, 0..100
     for (let e = 0; e < G.m; e++) {
       const g = G.grade[e];
       const up = g > 0 ? g : 0, down = g < 0 ? -g : 0;
       const dn = down > 9 ? (down - 9) / 9 : 0;
-      const f = 1 + p.hillW * (up / p.maxGrade) ** 2 + 0.5 * dn * dn;
+      let f = 1 + p.hillW * (up / p.maxGrade) ** 2 + 0.5 * dn * dn;
+      if (sh) f *= 1 + SHADE_W * (1 - sh[e] / 100);
       cost[e] = G.length[e] * f * G.road[e];
     }
     return cost;
@@ -334,10 +342,13 @@
     });
   }
 
-  function evaluate(G, edges, mode, targetM, bearing) {
+  function evaluate(G, edges, mode, targetM, bearing, preferShade = false) {
     const nodes = nodesOf(G, edges);
-    let total = 0;
-    for (const e of edges) total += G.length[e];
+    let total = 0, shaded = 0;
+    for (const e of edges) {
+      total += G.length[e];
+      if (G.shade) shaded += G.length[e] * G.shade[e] / 100;
+    }
 
     const { d, z } = profile(G, edges, nodes);
     let ascent = 0, descent = 0;
@@ -365,11 +376,14 @@
     const r = {
       edges, distanceKm: total / 1000, ascent, descent, maxUp,
       steepShare: steepLen / total, overlap: overlapLen / total, bearing,
+      shadeShare: G.shade ? shaded / total : null,
       profile: { d, z }, keys: new Set(keys), score: 0,
     };
     const lenErr = Math.abs(total - targetM) / targetM;
+    r.lenErr = lenErr;
     r.score = 3 * lenErr + 1.6 * r.overlap + 1.2 * r.steepShare;
-    if (mode === "climb") r.score -= 0.35 * Math.min(ascent / ((targetM / 1000) * 30), 1.5);
+    if (mode === "climb") r.score -= CLIMB_BONUS * Math.min(ascent / ((targetM / 1000) * 30), 1.5);
+    if (preferShade && r.shadeShare !== null) r.score += 1.5 * (1 - r.shadeShare);
     return r;
   }
 
@@ -384,18 +398,22 @@
     };
   }
 
-  function generate(G, lon, lat, lengthKm, mode = "balanced", nCandidates = 36, nResults = 3, seed) {
+  function generate(G, lon, lat, lengthKm, mode = "balanced", nCandidates = 36, nResults = 3, seed, opts = {}) {
     const rng = mulberry32(seed ?? Math.floor(Math.random() * 2 ** 32));
     const uni = (a, b) => a + (b - a) * rng();
-    const cost = edgeCost(G, mode);
+    const shade = !!opts.shade;
+    const cost = edgeCost(G, mode, shade);
     const s = nearestNode(G, lon, lat);
     const lon0 = G.lon[s], lat0 = G.lat[s];
     const target = lengthKm * 1000;
+    // search limits are in cost units; shade weighting makes every street dearer,
+    // so the limits grow with it or the searches stop short of the waypoints
+    const ls = shade ? 1 + SHADE_W : 1;
 
     // trees out of and into the start are computed once and shared by every candidate
-    const fwd = dijkstra(G, cost, s, target * 1.1, -1, false);
-    const bwd = dijkstra(G, cost, s, target * 1.1, -1, true);
-    const limit2 = target * 0.9;
+    const fwd = dijkstra(G, cost, s, target * 1.1 * ls, -1, false);
+    const bwd = dijkstra(G, cost, s, target * 1.1 * ls, -1, true);
+    const limit2 = target * 0.9 * ls;
 
     const plan = (theta, alpha, wobble, detour) => {
       const r = target / (detour * (2 + 2 * Math.sin(alpha / 2)));
@@ -412,7 +430,7 @@
       if (!leg2) return null;
       let leg3;
       if (penaliseBack) {
-        leg3 = shortest(G, penalise(G, cost, leg1.concat(leg2)), w2, s, target * 0.7);
+        leg3 = shortest(G, penalise(G, cost, leg1.concat(leg2)), w2, s, target * 0.7 * ls);
       } else {
         if (!Number.isFinite(bwd.dist[w2])) return null;
         leg3 = pathBack(G, bwd.pred, s, w2);
@@ -432,7 +450,7 @@
         const edges = via(p[0], p[1], false);
         if (!edges) continue;
         const straight = straightM(G, s, p[0]) + straightM(G, p[0], p[1]) + straightM(G, p[1], s);
-        out.push({ route: evaluate(G, edges, mode, target, theta), plan: p, straight });
+        out.push({ route: evaluate(G, edges, mode, target, theta, shade), plan: p, straight });
       }
       return out;
     };
@@ -452,10 +470,12 @@
     const refined = [];
     found.slice(0, 8).forEach(({ route, plan: p }) => {
       const edges = via(p[0], p[1], true);
-      const better = edges ? evaluate(G, edges, mode, target, route.bearing) : null;
+      const better = edges ? evaluate(G, edges, mode, target, route.bearing, shade) : null;
       refined.push(better && better.score < route.score ? better : route);
     });
-    const pool = refined.concat(found.slice(8).map((f) => f.route)).sort((a, b) => a.score - b.score);
+    const sorted = refined.concat(found.slice(8).map((f) => f.route)).sort((a, b) => a.score - b.score);
+    // a loop far off the asked distance is offered only when nothing closer is left
+    const pool = sorted.filter((r) => r.lenErr <= LEN_TOLERANCE).concat(sorted.filter((r) => r.lenErr > LEN_TOLERANCE));
 
     const chosen = [];
     for (const r of pool) {
@@ -535,6 +555,7 @@
       max_up_grade: Math.round(r.maxUp * 10) / 10,
       steep_share: Math.round(r.steepShare * 1000) / 1000,
       overlap: Math.round(r.overlap * 1000) / 1000,
+      shade_share: r.shadeShare === null ? null : Math.round(r.shadeShare * 1000) / 1000,
       coords,
       profile: { km, m },
       streets: streetList(G, r.edges),

@@ -29,7 +29,7 @@ if (fs.existsSync(BIN) && fs.existsSync(NAMES)) {
 
 test("netStats returns sensible counts", { skip: !G && "graph absent" }, () => {
   const s = DASH.netStats(G);
-  assert.equal(s.length, 5);
+  assert.equal(s.length, 6);
   // node count matches the graph
   assert.ok(s[0][1].replace(/\D/g, "") == G.n, "node count mismatch");
   // oneway % is between 0 and 100

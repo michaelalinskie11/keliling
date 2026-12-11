@@ -104,6 +104,7 @@ class Network:
     geoms: list                # (n, 2) lon/lat arrays, oriented src -> dst
     indptr: np.ndarray
     edge_index: dict
+    shade: np.ndarray | None = None   # 0..1, share of the edge lined by trees or buildings (see 02)
 
     @property
     def n_nodes(self) -> int:
@@ -161,6 +162,7 @@ def build(graph_path: Path = GRAPH_PATH) -> Network:
     road = np.empty(m, dtype=np.float32)
     cls = np.empty(m, dtype=np.int32)
     surf = np.empty(m, dtype=np.int32)
+    shade = np.zeros(m, dtype=np.float32)
     names, highway, geoms = [], [], []
     for i, k in enumerate(keys):
         d = best[k]
@@ -175,6 +177,7 @@ def build(graph_path: Path = GRAPH_PATH) -> Network:
         road[i] = min(f, 5.0)
         cls[i] = CLASS_CODE.get(hw, 2)
         surf[i] = SURF_CODE[sf]
+        shade[i] = float(d.get("shade", 0.0))
         highway.append(hw)
         nm = _first(d.get("name", "")) or ""
         if not nm:
@@ -197,7 +200,7 @@ def build(graph_path: Path = GRAPH_PATH) -> Network:
     np.cumsum(np.bincount(src, minlength=len(ids)), out=indptr[1:])
 
     return Network(lon, lat, elev, src, dst, length, grade, road, cls, surf, rev,
-                   names, highway, geoms, indptr, edge_index)
+                   names, highway, geoms, indptr, edge_index, shade)
 
 
 def load_or_build() -> Network:

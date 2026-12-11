@@ -6,14 +6,16 @@ Perencana rute sepeda loop untuk Bandung dan sekitarnya. Situs langsung: https:/
 
 Saya sering bersepeda tanpa tujuan, belok sesuka hati, lalu baru sadar sudah jauh dan tidak tahu jalan pulang atau nama jalan yang barusan dilewati. Google Maps menjawab "lewat mana yang paling cepat", padahal di Bandung jalan tercepat sering berarti tanjakan 15% atau jalan raya yang penuh angkot. Alat ini menjawab pertanyaan yang lain: dari titik ini, dengan jarak sekian, mana lingkaran yang enak dikayuh.
 
-Pilih titik awal, jarak, dan watak rute (santai, sedang, menanjak). Hasilnya tiga lingkaran yang berbeda satu sama lain, lengkap dengan profil ketinggian, kategori tanjakan, komposisi jalan, dan daftar jalan yang dilewati.
+Pilih titik awal, jarak, dan watak rute (santai, sedang, menanjak), dan kalau mau, minta lewat jalan yang teduh. Hasilnya tiga lingkaran yang berbeda satu sama lain, lengkap dengan profil ketinggian, kategori tanjakan, komposisi jalan, dan daftar jalan yang dilewati.
 
 ## Yang bisa dilakukan
 
 - Tiga rute loop per pencarian, dengan perkiraan waktu, tanjakan, dan arah putaran di peta.
 - Profil ketinggian yang bisa dijelajahi: sepeda mengikuti kursor, tombol "Putar rute" menjalankan seluruh rute.
 - Tanjakan diberi kategori seperti etape Tour de France (Kat. 4 sampai HC).
-- Komposisi tiap rute: berapa persen jalan utama, jalan kecil, dan jalur setapak, juga permukaannya.
+- Komposisi tiap rute: berapa persen jalan utama, jalan kecil, dan jalur setapak, juga permukaannya dan berapa persen yang teduh.
+- Pilihan "utamakan jalan teduh", untuk siang hari. Dari lima titik uji, porsi teduh rute naik dari 4–27% menjadi 10–48%.
+- Peta tanjakan dan keteduhan seluruh Bandung (`dashboard.html`).
 - Titik awal dari klik peta, tanda yang diseret, daftar tempat, atau lokasi GPS.
 - Simpan rute di perangkat, salin tautan yang membuka rute yang sama, unduh GPX (dengan ketinggian).
 - Jalan tanpa internet setelah kunjungan pertama: aplikasi dan data jalan disimpan di browser, peta Atlas digambar sendiri. Hanya lapisan OpenStreetMap yang butuh koneksi.
@@ -27,7 +29,7 @@ python -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
 
 python scripts/01_fetch_network.py     # jalan dari OpenStreetMap (sekali, ~2 menit)
-# unduh dua tile elevasi Copernicus GLO-30 (S07 dan S08, E107) ke data/ (lihat bawah)
+# unduh tile elevasi Copernicus GLO-30 dan FABDEM (S07 dan S08, E107) ke data/ (lihat bawah)
 python scripts/02_add_elevation.py     # elevasi dan kemiringan tiap ruas
 python scripts/03_build_network.py     # bentuk array yang cepat untuk routing
 python scripts/05_basemap.py           # kontur dan lapisan jalan untuk peta
@@ -41,11 +43,13 @@ Tile elevasi (S07 untuk -7° ke -6°, S08 untuk -8° ke -7°):
 `https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S07_00_E107_00_DEM/Copernicus_DSM_COG_10_S07_00_E107_00_DEM.tif`
 `https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S08_00_E107_00_DEM/Copernicus_DSM_COG_10_S08_00_E107_00_DEM.tif`
 
+FABDEM V1-2, tile `S07E107` dan `S08E107`, disimpan sebagai `data/fabdem/S07E107.tif` dan `data/fabdem/S08E107.tif`. Sumber resminya University of Bristol (https://data.bris.ac.uk/data/dataset/s5hqmjcdj8yo2ibzi9b4ew3sn), yang membagikannya per blok 10°. Yang saya pakai adalah salinan per tile di Hugging Face, `pavelzaitsau/fabdem-v12`, berkas `tiles/S10E100-N00E110_FABDEM_V1-2/S07E107_FABDEM_V1-2.tif`.
+
 `scripts/04_make_loop.py` menghasilkan rute dari terminal tanpa antarmuka, berguna untuk menguji.
 
 ## Deploy
 
-Situs ini statis: tidak ada server. Mesin rute ada di `web/engine.js` dan berjalan di browser pengunjung lewat Web Worker. Graf jalan dikirim sebagai satu berkas biner terkompresi (`graph.bin.gz`, 7,0 MB), JSON peta dikirim terkompresi (3,2 MB). Satu pencarian memproses sekitar 1,35 juta simpul. Di laptop pengembangan itu antara 0,2 dan 1,2 detik, tergantung kondisi mesin hari itu.
+Situs ini statis: tidak ada server. Mesin rute ada di `web/engine.js` dan berjalan di browser pengunjung lewat Web Worker. Graf jalan dikirim sebagai satu berkas biner terkompresi (`graph.bin.gz`, 7,0 MB), JSON peta dikirim terkompresi (3,2 MB). Satu pencarian memproses sekitar 1,46 juta simpul. Di laptop pengembangan itu antara 0,2 dan 1,2 detik, tergantung kondisi mesin hari itu.
 
 Versi pertama memakai server Python (`server.py`, masih ada untuk pengembangan lokal), tapi hosting gratis untuk server makin jarang dan server tidur saat sepi. Memindahkan mesinnya ke browser membuat situs bisa dihosting gratis di mana saja, tanpa jeda menyala.
 
@@ -72,7 +76,9 @@ node --test tests/js/*.test.js
 
 ## Cara kerjanya
 
-**Data.** Jaringan jalan dari OpenStreetMap lewat `osmnx`, sekitar 118 ribu simpul dan 275 ribu ruas, berarah (jalan satu arah dipatuhi). Elevasi dari Copernicus GLO-30 (resolusi 30 m). Kemiringan tiap ruas dihitung dari selisih elevasi kedua ujungnya.
+**Data.** Jaringan jalan dari OpenStreetMap lewat `osmnx`, sekitar 118 ribu simpul dan 275 ribu ruas, berarah (jalan satu arah dipatuhi). Elevasi dari FABDEM: Copernicus GLO-30 (30 m) yang pohon dan bangunannya sudah dihapus dengan model terlatih. Kemiringan tiap ruas dihitung dari selisih elevasi kedua ujungnya. Versi sebelumnya memakai Copernicus apa adanya, dan atap rumah membuat jalan datar di tengah kota tampak naik-turun: median kemiringan semua ruas turun dari 1,5% ke 0,6% setelah pindah.
+
+**Keteduhan.** Copernicus membaca puncak pohon dan atap, FABDEM membaca tanah. Selisih keduanya adalah tinggi benda yang berdiri di situ. Tiap ruas disampel setiap 10 m, di tengah jalan dan 15 m ke kiri dan kanannya. Titik yang punya benda setinggi 5 m atau lebih dihitung teduh, dan keteduhan ruas adalah persentase titik teduhnya. Angka 15 m dan 5 m dipilih dengan membandingkan jalan yang saya kenal: Ganesha 84% dan Tamansari 88%, sementara Soekarno-Hatta 10% dan Terusan Jakarta 8%. Ambang yang lebih rendah membuat jalan terbuka ikut terbaca teduh. Pilihan "utamakan jalan teduh" membuat ruas tanpa keteduhan sama sekali tiga kali lebih mahal daripada ruas yang teduh penuh.
 
 **Biaya jalan.** Setiap ruas diberi biaya = panjang × faktor tanjakan × faktor jalan. Tanjakan di atas batas nyaman dihukum secara kuadratik, batasnya berbeda per watak. Faktor jalan gabungan dari: kelas jalan (trunk dan primer paling mahal), permukaan kalau tercatat (tanah dan kerikil, batu), kehalusan (`smoothness`), lalu lintas (banyak lajur, batas kecepatan tinggi di jalan besar), dan jalur sepeda kalau ada. Permukaan hanya tercatat di sekitar 20% ruas, sisanya dianggap sama dengan aspal tapi ditandai "belum diketahui" di antarmuka.
 
@@ -92,7 +98,9 @@ Seberapa berkelok jalan dari titik awal tertentu berbeda-beda, jadi beberapa per
 
 ## Keterbatasan
 
-- Copernicus GLO-30 adalah model permukaan, bukan model medan. Atap bangunan dan tajuk pohon ikut terbaca, jadi kemiringan di gang sempit atau di bawah pepohonan bisa meleset beberapa persen. Profil dihaluskan sekitar 140 m untuk meredam ini, dan angka "tertinggi" adalah 100 m terjal yang sudah dihaluskan, bukan satu ruas.
+- FABDEM menghapus pohon dan bangunan dengan model statistik, bukan pengukuran, dan resolusinya tetap 30 m. Kemiringan di gang sempit bisa meleset beberapa persen. Profil dihaluskan sekitar 140 m, dan angka "tertinggi" adalah 100 m terjal yang sudah dihaluskan, bukan satu ruas.
+- Keteduhan adalah taksiran dari satelit, belum dicocokkan dengan pengamatan di jalan. Beberapa jalan yang saya tahu rindang terbaca rendah (Diponegoro 29%, RE Martadinata 18%), mungkin karena jalannya lebar sehingga pohonnya lebih dari 15 m dari garis tengah. Jalan layang bisa terbaca teduh kalau FABDEM menghapusnya sebagai bangunan. Bayangan juga tidak dihitung menurut jam: jalan di sisi barat gedung tinggi teduh di pagi hari, bukan sore.
+- Pohon rindang di Bandung kebanyakan ada di bukit utara, jadi rute teduh cenderung lebih menanjak (dari Gedung Sate, watak sedang 25 km: naik 162 m menjadi 385 m).
 - Cakupan berhenti di -7,10° (Banjaran dan Soreang masuk; Ciwidey dan Pangalengan tidak) dan di Cimahi sebelah barat. Rute dari titik dekat batas bisa lebih pendek dari yang diminta.
 - Nama jalan mengikuti OpenStreetMap. Banyak jalan di perbukitan tidak bernama di sana; di daftar "Dilewati" ia diberi jenisnya (jalan kecil, jalan tanah, jalur setapak).
 - Bobot jalan adalah penilaian saya, belum diukur. Belum ada data lalu lintas nyata dan kualitas permukaan hanya sebanyak yang dicatat OSM.
@@ -124,7 +132,7 @@ docs/      architecture.md, adr/ (5 keputusan teknis), algorithm-comparison.md, 
 server.py  server pengembangan lokal (opsional); situs sendiri tidak membutuhkannya
 ```
 
-Data jalan © kontributor OpenStreetMap. Elevasi Copernicus DEM GLO-30 © European Union / ESA. Huruf Archivo (SIL Open Font License). Peta ditampilkan dengan MapLibre GL JS.
+Data jalan © kontributor OpenStreetMap. Elevasi Copernicus DEM GLO-30 © European Union / ESA. FABDEM V1-2 © University of Bristol (Hawker dkk., 2022), lisensi CC BY-NC-SA 4.0, jadi situs ini tidak boleh dipakai untuk keperluan komersial selama memakai data itu. Huruf Archivo (SIL Open Font License). Peta ditampilkan dengan MapLibre GL JS.
 
 ## Lisensi
 

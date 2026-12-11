@@ -25,7 +25,7 @@ INDEX_EVERY = 100
 
 
 def contours() -> None:
-    dem = DEM(ROOT / "data" / "dem_S07_E107.tif", ROOT / "data" / "dem_S08_E107.tif")
+    dem = DEM(ROOT / "data" / "fabdem" / "S07E107.tif", ROOT / "data" / "fabdem" / "S08E107.tif")  # ground, not treetops
     c0 = int((W - dem.lon0) / dem.dx)
     c1 = int((E - dem.lon0) / dem.dx) + 1
     r0 = int((dem.lat0 - N) / dem.dy)

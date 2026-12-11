@@ -30,7 +30,7 @@ const LABELS = [
 
 const BBOX = { w: 107.53, s: -7.10, e: 107.75, n: -6.79 };
 
-const state = { start: PLACES[0], km: 25, mode: "balanced", routes: [], sel: 0, busy: false, last: null, pending: null };
+const state = { start: PLACES[0], km: 25, mode: "balanced", shade: false, routes: [], sel: 0, busy: false, last: null, pending: null };
 
 const $ = (id) => document.getElementById(id);
 const fmt = (v, d = 1) => v.toLocaleString("id-ID", { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -298,11 +298,18 @@ const MODE_TEXT = {
 };
 document.querySelectorAll("input[name=mode]").forEach((r) =>
   r.addEventListener("change", () => { state.mode = r.value; $("modeDesc").textContent = MODE_TEXT[r.value]; }));
+function setShade(on) {
+  state.shade = on;
+  $("shade").checked = on;
+  $("shadeDesc").hidden = !on;
+}
+$("shade").addEventListener("change", (e) => setShade(e.target.checked));
 
-/* A link carries what is needed to find the same loops again: start, distance, character, seed, which route. */
+/* A link carries what is needed to find the same loops again: start, distance, character, seed,
+   which route, and a trailing ",t" when shade was preferred (older links simply lack it). */
 function parseHash() {
-  const m = /^#r=(-?[\d.]+),(-?[\d.]+),(\d+),(easy|balanced|climb),(\d+),(\d)$/.exec(location.hash);
-  return m ? { lat: +m[1], lon: +m[2], km: +m[3], mode: m[4], seed: +m[5], sel: +m[6] } : null;
+  const m = /^#r=(-?[\d.]+),(-?[\d.]+),(\d+),(easy|balanced|climb),(\d+),(\d)(,t)?$/.exec(location.hash);
+  return m ? { lat: +m[1], lon: +m[2], km: +m[3], mode: m[4], seed: +m[5], sel: +m[6], shade: !!m[7] } : null;
 }
 
 /* The routing engine runs in a worker, fully in the browser: no server involved. */
@@ -341,6 +348,7 @@ worker.onmessage = (ev) => {
       state.mode = h.mode;
       document.querySelector(`input[name=mode][value=${h.mode}]`).checked = true;
       $("modeDesc").textContent = MODE_TEXT[h.mode];
+      setShade(h.shade);
       setStart(h.lat, h.lon);
       map.jumpTo({ center: [h.lon, h.lat] });
       state.pending = { seed: h.seed, sel: h.sel };
@@ -375,9 +383,10 @@ $("form").addEventListener("submit", async (ev) => {
     const seed = state.pending?.seed ?? Math.floor(Math.random() * 2 ** 31);
     const want = state.pending?.sel ?? 0;
     state.pending = null;
-    const data = await ask({ type: "generate", lat: state.start.lat, lon: state.start.lon, km: state.km, mode: state.mode, seed });
+    const shade = !!state.shade;
+    const data = await ask({ type: "generate", lat: state.start.lat, lon: state.start.lon, km: state.km, mode: state.mode, seed, shade });
     if (!data.routes.length) throw new Error("Tidak ketemu rute dari titik ini. Coba jarak lain, atau geser titik awal ke jalan yang lebih besar.");
-    state.last = { lat: state.start.lat, lon: state.start.lon, km: state.km, mode: state.mode, seed };
+    state.last = { lat: state.start.lat, lon: state.start.lon, km: state.km, mode: state.mode, seed, shade };
     show(data.routes);
     if (want && want < data.routes.length) select(want);
     if (data.mode !== state.mode) toast("Dari titik ini tidak ada rute santai. Yang ditampilkan watak sedang.");
@@ -428,7 +437,7 @@ function show(routes) {
     li.setAttribute("role", "option");
     li.innerHTML = `<span class="num">${ROMAN[i]}</span>
       <span class="main"><span>${fmt(r.distance_km)} km</span><span class="time" title="Perkiraan kasar untuk pesepeda rata-rata">sekitar ${Bike.fmtDur(r.model.total)}</span></span>
-      <span class="meta">Naik ${r.ascent_m} m, ${Math.round(r.steep_share * 100)}% jarak terjal, tanjakan tertinggi ${fmt(r.max_up_grade, 0)}%</span>`;
+      <span class="meta">Naik ${r.ascent_m} m, ${Math.round(r.steep_share * 100)}% jarak terjal, tanjakan tertinggi ${fmt(r.max_up_grade, 0)}%${state.last?.shade && r.shade_share != null ? `, ${Math.round(r.shade_share * 100)}% teduh` : ""}</span>`;
     li.addEventListener("click", () => select(i));
     li.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(i); } });
     list.append(li);
@@ -778,9 +787,19 @@ function renderMix(r) {
     wrap.innerHTML = `<p class="mix-title">${spec.title}</p><div class="bar">${bar}</div><div class="legend">${legend}</div>`;
     box.append(wrap);
   }
+  if (r.shade_share != null) {
+    const sh = Math.round(r.shade_share * 100);
+    const wrap = document.createElement("div");
+    wrap.innerHTML = `<p class="mix-title">Keteduhan</p><div class="bar">`
+      + `<span style="flex:${sh};background:#4f6b45" title="Teduh: ${sh}%"></span>`
+      + `<span style="flex:${100 - sh};background:#ffd500" title="Terbuka: ${100 - sh}%"></span></div>`
+      + `<div class="legend"><span><i style="background:#4f6b45"></i>Teduh ${sh}%</span><span><i style="background:#ffd500"></i>Terbuka ${100 - sh}%</span></div>`;
+    box.append(wrap);
+  }
   const note = document.createElement("p");
   note.className = "mix-note";
-  note.textContent = "OpenStreetMap hanya mencatat permukaan di sebagian jalan. Sisanya tercatat sebagai belum diketahui, tidak ditebak.";
+  note.textContent = "OpenStreetMap hanya mencatat permukaan di sebagian jalan. Sisanya tercatat sebagai belum diketahui, tidak ditebak. "
+    + "Keteduhan ditaksir dari selisih dua model elevasi satelit (permukaan dengan dan tanpa pohon dan bangunan), bukan diukur di jalan.";
   box.append(note);
 }
 
@@ -789,7 +808,7 @@ function renderMix(r) {
 function shareLink(i) {
   const l = state.last;
   if (!l) return;
-  const url = `${location.origin}${location.pathname}#r=${l.lat.toFixed(5)},${l.lon.toFixed(5)},${l.km},${l.mode},${l.seed},${i}`;
+  const url = `${location.origin}${location.pathname}#r=${l.lat.toFixed(5)},${l.lon.toFixed(5)},${l.km},${l.mode},${l.seed},${i}${l.shade ? ",t" : ""}`;
   const done = () => toast("Tautan disalin. Siapa pun yang membukanya mendapat rute yang sama.");
   if (navigator.clipboard?.writeText) navigator.clipboard.writeText(url).then(done, () => window.prompt("Salin tautan ini:", url));
   else window.prompt("Salin tautan ini:", url);
@@ -807,6 +826,7 @@ function saveRoute(r, i) {
   const route = {
     distance_km: r.distance_km, ascent_m: r.ascent_m, descent_m: r.descent_m, max_up_grade: r.max_up_grade,
     steep_share: r.steep_share, overlap: r.overlap, profile: r.profile, streets: r.streets, mix: r.mix,
+    shade_share: r.shade_share,
     coords: r.coords.map(([x, y]) => [Math.round(x * 1e5) / 1e5, Math.round(y * 1e5) / 1e5]),   // 1 m is plenty
   };
   const list = readSaved();
@@ -828,7 +848,7 @@ function renderSaved() {
     open.textContent = `${fmt(it.route.distance_km)} km dari ${it.start}, ${date}`;
     open.addEventListener("click", () => {
       const l = it.params;
-      if (l) { state.last = l; setStart(l.lat, l.lon, it.start === "titik pilihan" ? undefined : it.start); }
+      if (l) { state.last = l; setShade(!!l.shade); setStart(l.lat, l.lon, it.start === "titik pilihan" ? undefined : it.start); }
       show([it.route]);
     });
     const del = document.createElement("button");

@@ -4,12 +4,12 @@ Catatan untuk yang ingin tahu cara kerjanya tanpa membaca semua kode. Keputusan 
 
 ## Gambaran besar
 
-Keliling tidak punya server. Python hanya dipakai sekali untuk membangun data dari OpenStreetMap dan elevasi Copernicus. Hasilnya berkas statis di `web/`, dan mesin rute berjalan di browser pengunjung, di dalam Web Worker.
+Keliling tidak punya server. Python hanya dipakai sekali untuk membangun data dari OpenStreetMap dan dua model elevasi (Copernicus dan FABDEM). Hasilnya berkas statis di `web/`, dan mesin rute berjalan di browser pengunjung, di dalam Web Worker.
 
 ```mermaid
 flowchart LR
     OSM["OpenStreetMap<br/>(Overpass)"] -->|01| GML["bandung_bike.graphml"]
-    DEM["Copernicus GLO-30<br/>tile S07 + S08"] -->|02| GML
+    DEM["Copernicus GLO-30 + FABDEM<br/>tile S07 + S08"] -->|02| GML
     GML -->|03| PKL["network.pkl<br/>(array numpy)"]
     PKL -->|05, 08| GEO["roads_*.json.gz<br/>contours.json.gz"]
     PKL -->|07| BIN["graph.bin.gz<br/>names.json"]
@@ -24,7 +24,8 @@ Angka di panah adalah nomor skrip di `scripts/`. Skrip 06 menyusun folder deploy
 ## Data
 
 - **Jalan.** `osmnx` dengan profil sepeda, kotak 107,53–107,75 BT dan 6,79–7,10 LS. Hasilnya 117.786 simpul dan 274.922 ruas berarah, jadi jalan satu arah dipatuhi.
-- **Elevasi.** Dua tile Copernicus GLO-30 yang ditumpuk (`src/dem.py` membacanya tanpa rasterio, karena DLL rasterio diblokir di laptop pengembangan). Kemiringan tiap ruas = selisih elevasi ujung-ujungnya dibagi panjang. Ruas di bawah 25 m dikecilkan kemiringannya, karena DEM 30 m tidak bisa bicara banyak untuk jarak sependek itu.
+- **Elevasi.** FABDEM, dua tile yang ditumpuk. `src/dem.py` membaca Copernicus (prediktor 3) dan FABDEM (prediktor 2) tanpa rasterio, karena DLL rasterio diblokir di laptop pengembangan. Kemiringan tiap ruas = selisih elevasi ujung-ujungnya dibagi panjang. Ruas di bawah 25 m dikecilkan kemiringannya, karena DEM 30 m tidak bisa bicara banyak untuk jarak sependek itu.
+- **Keteduhan.** Selisih Copernicus (puncak pohon dan atap) dikurangi FABDEM (tanah), disampel tiap 10 m di garis tengah dan 15 m ke kiri dan kanan. Persentase titik dengan benda setinggi 5 m ke atas disimpan sebagai `shade` (0–100) per ruas. Alasannya di `docs/adr/0006-fabdem-and-shade.md`.
 - **Faktor jalan** (`src/network.py`). Hasil kali kelas jalan, permukaan, kehalusan, lalu lintas (lajur, batas kecepatan), dan jalur sepeda. Rentangnya 0,8 sampai 5.
 
 ## Format `graph.bin.gz`
@@ -40,6 +41,7 @@ Angka di panah adalah nomor skrip di `scripts/`. Skrip 06 menyusun folder deploy
 | `dst` | i32 | simpul tujuan per ruas |
 | `length`, `grade`, `road` | f32 | meter, persen, faktor jalan |
 | `cls`, `surf` | i32 | golongan kelas jalan dan permukaan (0–3) |
+| `shade` | u8 | persen ruas yang teduh (0–100) |
 | `name` | u32 | indeks ke `names.json` |
 | `geomOff` | u32 | awal geometri tiap ruas, m+1 |
 | `geomD` | i16 | selisih koordinat (derajat × 1e6) |
@@ -65,8 +67,9 @@ Acak dari seed (`mulberry32` di JS, `numpy.default_rng` di Python), jadi tautan 
 
 - `tests/test_graph_bin.py`: pembaca Python menghasilkan graf yang sama dengan `network.build()`.
 - `tests/test_parity.py` dan `tests/js/test_parity.test.js`: 12 kasus tetap (`tests/fixtures/parity.json`). Karena pembangkit acak di kedua bahasa berbeda, rutenya tidak sama persis. Yang diuji: jumlah rute sama, jarak dalam 12% dari target, dan naik per km sesuai watak.
+- `tests/js/test_shade.test.js`: graf membawa data keteduhan, dan pilihan teduh benar-benar menaikkan porsi teduh rute.
 - `tests/js/test_astar.test.js`: A* dan Dijkstra menghasilkan biaya yang sama, dan A* memeriksa lebih sedikit simpul.
-- `tests/js/benchmark.test.js`: menghitung simpul yang diproses per kasus. CI gagal kalau median melewati 1,7 juta (sekarang 1,35 juta). Jumlah simpul dipakai sebagai patokan, bukan milidetik, karena kode yang sama di laptop yang sama tercatat 0,2 detik di satu hari dan 1,2 detik di hari lain.
+- `tests/js/benchmark.test.js`: menghitung simpul yang diproses per kasus. CI gagal kalau median melewati 1,7 juta (sekarang 1,46 juta). Jumlah simpul dipakai sebagai patokan, bukan milidetik, karena kode yang sama di laptop yang sama tercatat 0,2 detik di satu hari dan 1,2 detik di hari lain.
 
 ## Struktur
 
