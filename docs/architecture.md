@@ -68,6 +68,12 @@ Jalan yang sedang bebas kendaraan (CFD Dago, Braga Beken) dikirim ke mesin sebag
 
 Acak dari seed (`mulberry32` di JS, `numpy.default_rng` di Python), jadi tautan bagikan cukup menyimpan seed.
 
+## Rute ke tujuan
+
+`Engine.routeTo` memakai biaya yang sama dengan loop. Jalur pertama dicari dengan A*; heuristiknya jarak garis lurus kali faktor termurah di graf (faktor jalan terkecil, atau 0,7 kalau ada jalan bebas kendaraan), jadi hasilnya tetap sama persis dengan Dijkstra. Setelah setiap pencarian, ruas di jalur yang ditemukan dikali 1,6, lalu dicari lagi. Hasil dipakai kalau panjangnya paling banyak 1,5 kali jalur pertama dan kemiripan Jaccard-nya dengan setiap jalur yang sudah dipilih di bawah 0,6. Paling banyak 12 pencarian. Ke Lembang jalan naiknya sedikit, jadi batas 1,5 dibutuhkan untuk tetap mendapat tiga pilihan.
+
+Tautan A ke B berbentuk `#a=lat,lon,lat2,lon2,watak,rute[,huruf]`, tanpa seed karena pencariannya tidak acak.
+
 ## Jejak sendiri (jalan baru)
 
 Berkas GPX dibaca di browser (`web/tracks.js`), dipecah menjadi titik tiap 10 m, dan disimpan di `localStorage` sebagai mikroderajat Int32 dalam base64 (sekitar 11 karakter per titik, jadi 1.000 km kira-kira 1 MB). Lompatan lebih dari 500 m antara dua titik dibuang, karena itu GPS yang meloncat atau perangkat yang dimatikan.
@@ -89,6 +95,7 @@ Mode bersepeda (`web/nav.js`) memproyeksikan tiap posisi GPS ke garis rute. Penc
 - `tests/test_graph_bin.py`: pembaca Python menghasilkan graf yang sama dengan `network.build()`.
 - `tests/test_parity.py` dan `tests/js/test_parity.test.js`: 12 kasus tetap (`tests/fixtures/parity.json`). Karena pembangkit acak di kedua bahasa berbeda, rutenya tidak sama persis. Yang diuji: jumlah rute sama, jarak dalam 12% dari target, dan naik per km sesuai watak.
 - `tests/js/test_shade.test.js`: graf membawa data keteduhan, dan pilihan teduh benar-benar menaikkan porsi teduh rute.
+- `tests/js/test_routeto.test.js`: rute A ke B mulai dan berakhir di titik yang diminta, berakhir dengan "Tiba di tujuan", dan jalur alternatif berbeda serta tidak lebih dari 1,5 kali lebih panjang.
 - `tests/js/test_tracks.test.js`: jejak buatan dengan gangguan GPS cocok ke lebih dari 95% ruas yang dilewati, kurang dari 10% salah tandai, dan rute jalan baru berisi kurang dari 25% jalan lama.
 - `tests/js/test_carfree.test.js`: ruas CFD Dago ditemukan dari nama jalannya (sekitar 1,3 km, hanya di Dago), dan rute memakainya lebih banyak saat bebas kendaraan.
 - `tests/js/test_directions.test.js`: petunjuk arah berawal di "Berangkat", berakhir di titik awal pada jarak rute, berurutan, dan tidak lebih dari 7 belokan per km.

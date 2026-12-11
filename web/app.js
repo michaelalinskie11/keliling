@@ -30,7 +30,7 @@ const LABELS = [
 
 const BBOX = { w: 107.53, s: -7.10, e: 107.75, n: -6.79 };
 
-const state = { start: PLACES[0], km: 25, mode: "balanced", shade: false, routes: [], sel: 0, busy: false, last: null, pending: null };
+const state = { kind: "loop", dest: null, start: PLACES[0], km: 25, mode: "balanced", shade: false, routes: [], sel: 0, busy: false, last: null, pending: null };
 
 const $ = (id) => document.getElementById(id);
 const fmt = (v, d = 1) => v.toLocaleString("id-ID", { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -191,7 +191,8 @@ map.on("load", () => {
 map.on("click", (e) => {
   if (window.Report?.picking()) { Report.picked(e.lngLat); return; }
   if (map.getLayer("route-alt") && map.queryRenderedFeatures(e.point, { layers: ["route-alt"] }).length) return;
-  setStart(e.lngLat.lat, e.lngLat.lng);
+  if (state.kind === "to") setDest(e.lngLat.lat, e.lngLat.lng);
+  else setStart(e.lngLat.lat, e.lngLat.lng);
 });
 
 /* ------------------------------------------------------- base map switch */
@@ -286,6 +287,48 @@ if ("geolocation" in navigator) {
   $("chips").append(b);
 }
 
+/* ------------------------------------------------------- destination (A to B) */
+
+const flag = document.createElement("div");
+flag.className = "dest-pin";
+flag.innerHTML = `<svg viewBox="0 0 26 34" width="26" height="34" aria-hidden="true">
+  <path d="M5 33V3" stroke="${INK}" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M6 3H23L18.5 9.5L23 16H6Z" fill="${RED}" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/></svg>`;
+const destMarker = new maplibregl.Marker({ element: flag, draggable: true, anchor: "bottom-left", offset: [-5, 0] });
+destMarker.on("dragend", () => { const { lng, lat } = destMarker.getLngLat(); setDest(lat, lng); });
+
+function setDest(lat, lon, name) {
+  if (lon < BBOX.w || lon > BBOX.e || lat < BBOX.s || lat > BBOX.n) {
+    toast("Tujuan di luar area yang dicakup.");
+    if (state.dest) destMarker.setLngLat([state.dest.lon, state.dest.lat]);
+    return;
+  }
+  const near = name ? { name } : nearestPlace(lat, lon);
+  state.dest = { lat, lon, name: near?.name };
+  destMarker.setLngLat([lon, lat]).addTo(map);
+  $("destName").textContent = near?.name ?? "Titik pilihan";
+  $("destCoord").textContent = `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+  document.querySelectorAll("#destChips button").forEach((b) => b.setAttribute("aria-current", String(b.textContent === near?.name)));
+}
+for (const p of PLACES) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = p.name;
+  b.addEventListener("click", () => { setDest(p.lat, p.lon, p.name); map.easeTo({ center: [p.lon, p.lat], duration: 600 }); });
+  $("destChips").append(b, " ");
+}
+
+function setKind(kind) {
+  state.kind = kind;
+  document.querySelector(`input[name=kind][value=${kind}]`).checked = true;
+  const to = kind === "to";
+  $("destField").hidden = !to;
+  $("kmField").hidden = to;
+  $("startHint").textContent = to ? "Seret tanda kuning untuk memindahkan titik awal." : "Klik peta atau seret tanda untuk memindahkan titik awal.";
+  if (to && state.dest) destMarker.addTo(map); else if (!to) destMarker.remove();
+}
+document.querySelectorAll("input[name=kind]").forEach((el) => el.addEventListener("change", (e) => setKind(e.target.value)));
+
 /* ---------------------------------------------------------------- form */
 
 $("km").addEventListener("input", (e) => {
@@ -311,6 +354,12 @@ $("shade").addEventListener("change", (e) => setShade(e.target.checked));
 // Trailing letters after the route number: t = shade preferred, and one letter per
 // car-free street that was open (d = CFD Dago, b = Braga), so the same loop comes back.
 function parseHash() {
+  // A to B: #a=lat,lon,lat2,lon2,mode,route[,letters]; no seed, the search is not random
+  const a = /^#a=(-?[\d.]+),(-?[\d.]+),(-?[\d.]+),(-?[\d.]+),(easy|balanced|climb),(\d)(?:,([a-z]+))?$/.exec(location.hash);
+  if (a) {
+    const flags = a[7] || "";
+    return { to: true, lat: +a[1], lon: +a[2], lat2: +a[3], lon2: +a[4], mode: a[5], sel: +a[6], shade: flags.includes("t"), open: flags.replace("t", ""), km: state.km };
+  }
   const m = /^#r=(-?[\d.]+),(-?[\d.]+),(\d+),(easy|balanced|climb),(\d+),(\d)(?:,([a-z]+))?$/.exec(location.hash);
   if (!m) return null;
   const flags = m[7] || "";
@@ -351,6 +400,8 @@ worker.onmessage = (ev) => {
     const h = parseHash();
     if (h) {
       state.km = h.km; $("km").value = h.km; $("kmOut").textContent = h.km;
+      setKind(h.to ? "to" : "loop");
+      if (h.to) setDest(h.lat2, h.lon2);
       state.mode = h.mode;
       document.querySelector(`input[name=mode][value=${h.mode}]`).checked = true;
       $("modeDesc").textContent = MODE_TEXT[h.mode];
@@ -389,14 +440,23 @@ $("form").addEventListener("submit", async (ev) => {
     const seed = state.pending?.seed ?? Math.floor(Math.random() * 2 ** 31);
     const want = state.pending?.sel ?? 0;
     // a shared link names the car-free streets it used; otherwise they follow the departure time
+    const to = state.kind === "to";
+    if (to && !state.dest) throw new Error("Pilih tujuan dulu: klik peta atau pilih salah satu tempat.");
+    // for A to B, the ride's length is guessed from the straight line, for the car-free check
+    const kmEst = to ? 1.4 * Math.hypot((state.dest.lon - state.start.lon) * 110500, (state.dest.lat - state.start.lat) * 110540) / 1000 : state.km;
     const open = state.pending?.open !== undefined ? When.byIds(state.pending.open)
-      : When.carFree(When.departure(), (state.km / When.RIDE_KMH) * 3600);
+      : When.carFree(When.departure(), (kmEst / When.RIDE_KMH) * 3600);
     state.pending = null;
     const shade = !!state.shade;
     const fresh = !!state.fresh;
-    const data = await ask({ type: "generate", lat: state.start.lat, lon: state.start.lon, km: state.km, mode: state.mode, seed, shade, fresh, open: When.forEngine(open) });
-    if (!data.routes.length) throw new Error("Tidak ketemu rute dari titik ini. Coba jarak lain, atau geser titik awal ke jalan yang lebih besar.");
-    state.last = { lat: state.start.lat, lon: state.start.lon, km: state.km, mode: state.mode, seed, shade, fresh, open: open.map((c) => c.id).join("") };
+    const common = { lat: state.start.lat, lon: state.start.lon, mode: state.mode, shade, fresh, open: When.forEngine(open) };
+    const data = to
+      ? await ask({ type: "route", ...common, lat2: state.dest.lat, lon2: state.dest.lon })
+      : await ask({ type: "generate", ...common, km: state.km, seed });
+    if (!data.routes.length) throw new Error(to ? "Tidak ketemu jalan ke tujuan itu. Coba geser titik awal atau tujuan ke jalan yang lebih besar."
+      : "Tidak ketemu rute dari titik ini. Coba jarak lain, atau geser titik awal ke jalan yang lebih besar.");
+    state.last = { kind: state.kind, lat: state.start.lat, lon: state.start.lon, km: state.km, mode: state.mode, seed, shade, fresh,
+      open: open.map((c) => c.id).join(""), dest: to ? { ...state.dest } : null };
     show(data.routes);
     if (want && want < data.routes.length) select(want);
     if (data.mode !== state.mode) toast("Dari titik ini tidak ada rute santai. Yang ditampilkan watak sedang.");
@@ -821,7 +881,10 @@ function renderMix(r) {
 function shareLink(i) {
   const l = state.last;
   if (!l) return;
-  const url = `${location.origin}${location.pathname}#r=${l.lat.toFixed(5)},${l.lon.toFixed(5)},${l.km},${l.mode},${l.seed},${i}${l.shade || l.open ? "," + (l.shade ? "t" : "") + (l.open || "") : ""}`;
+  const flags = l.shade || l.open ? "," + (l.shade ? "t" : "") + (l.open || "") : "";
+  const url = l.kind === "to"
+    ? `${location.origin}${location.pathname}#a=${l.lat.toFixed(5)},${l.lon.toFixed(5)},${l.dest.lat.toFixed(5)},${l.dest.lon.toFixed(5)},${l.mode},${i}${flags}`
+    : `${location.origin}${location.pathname}#r=${l.lat.toFixed(5)},${l.lon.toFixed(5)},${l.km},${l.mode},${l.seed},${i}${flags}`;
   const done = () => toast("Tautan disalin. Siapa pun yang membukanya mendapat rute yang sama.");
   if (navigator.clipboard?.writeText) navigator.clipboard.writeText(url).then(done, () => window.prompt("Salin tautan ini:", url));
   else window.prompt("Salin tautan ini:", url);
@@ -839,7 +902,7 @@ function saveRoute(r, i) {
   const route = {
     distance_km: r.distance_km, ascent_m: r.ascent_m, descent_m: r.descent_m, max_up_grade: r.max_up_grade,
     steep_share: r.steep_share, overlap: r.overlap, profile: r.profile, streets: r.streets, mix: r.mix,
-    shade_share: r.shade_share, steps: r.steps,
+    shade_share: r.shade_share, steps: r.steps, open_km: r.open_km, fresh_share: r.fresh_share,
     coords: r.coords.map(([x, y]) => [Math.round(x * 1e5) / 1e5, Math.round(y * 1e5) / 1e5]),   // 1 m is plenty
   };
   const list = readSaved();
@@ -858,10 +921,15 @@ function renderSaved() {
     const open = document.createElement("button");
     open.type = "button"; open.className = "open";
     const date = new Date(it.when).toLocaleDateString("id-ID", { day: "numeric", month: "short" });
-    open.textContent = `${fmt(it.route.distance_km)} km dari ${it.start}, ${date}`;
+    const toName = it.params?.kind === "to" ? ` ke ${it.params.dest?.name || "titik pilihan"}` : "";
+    open.textContent = `${fmt(it.route.distance_km)} km dari ${it.start}${toName}, ${date}`;
     open.addEventListener("click", () => {
       const l = it.params;
-      if (l) { state.last = l; setShade(!!l.shade); setStart(l.lat, l.lon, it.start === "titik pilihan" ? undefined : it.start); }
+      if (l) {
+        state.last = l; setShade(!!l.shade); setStart(l.lat, l.lon, it.start === "titik pilihan" ? undefined : it.start);
+        setKind(l.kind === "to" ? "to" : "loop");
+        if (l.kind === "to" && l.dest) setDest(l.dest.lat, l.dest.lon, l.dest.name);
+      }
       show([it.route]);
     });
     const del = document.createElement("button");

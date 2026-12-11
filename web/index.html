@@ -41,15 +41,28 @@
 
     <div class="body">
       <form id="form" autocomplete="off">
+        <div class="modes kind" role="radiogroup" aria-label="Jenis rute">
+          <label><input type="radio" name="kind" value="loop" checked><span>Keliling</span></label>
+          <label><input type="radio" name="kind" value="to"><span>Ke tujuan</span></label>
+        </div>
+
         <section class="field">
           <h2>Mulai dari</h2>
           <p class="start-line"><span id="startName">Gedung Sate</span></p>
           <p class="coord" id="startCoord"></p>
           <p class="chips" id="chips"></p>
-          <p class="hint">Klik peta atau seret tanda untuk memindahkan titik awal.</p>
+          <p class="hint" id="startHint">Klik peta atau seret tanda untuk memindahkan titik awal.</p>
         </section>
 
-        <section class="field">
+        <section class="field" id="destField" hidden>
+          <h2>Tujuan</h2>
+          <p class="start-line"><span id="destName">Belum dipilih</span></p>
+          <p class="coord" id="destCoord"></p>
+          <p class="chips" id="destChips"></p>
+          <p class="hint">Klik peta untuk memilih tujuan, atau seret benderanya.</p>
+        </section>
+
+        <section class="field" id="kmField">
           <h2>Jarak</h2>
           <div class="km-row"><output id="kmOut">25</output><span class="unit">km</span></div>
           <input type="range" id="km" min="8" max="80" step="1" value="25" aria-label="Jarak dalam kilometer">

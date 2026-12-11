@@ -107,6 +107,8 @@ input[type=range]:focus-visible { outline: 3px solid var(--merah); outline-offse
 
 .modes { display: grid; grid-template-columns: repeat(3, 1fr); border: 2px solid var(--aspal); border-radius: 999px; overflow: hidden; }
 .modes label { position: relative; cursor: pointer; text-align: center; padding: 8px 0 9px; font-weight: 700; font-size: 14.5px; }
+.modes.kind { grid-template-columns: repeat(2, 1fr); margin-bottom: 26px; }
+.dest-pin { width: 26px; height: 34px; }
 .modes label + label { border-left: 2px solid var(--aspal); }
 .modes input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
 .modes label:has(input:checked) { background: var(--aspal); color: var(--kuning); }

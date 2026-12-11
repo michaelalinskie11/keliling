@@ -15,6 +15,7 @@ Pilih titik awal, jarak, dan watak rute (santai, sedang, menanjak), dan kalau ma
 - Tanjakan diberi kategori seperti etape Tour de France (Kat. 4 sampai HC).
 - Komposisi tiap rute: berapa persen jalan utama, jalan kecil, dan jalur setapak, juga permukaannya dan berapa persen yang teduh.
 - Pilihan "utamakan jalan teduh", untuk siang hari. Dari lima titik uji, porsi teduh rute naik dari 4–27% menjadi 10–48%.
+- Rute ke tujuan (A ke B), selain loop: tiga jalur dengan watak, keteduhan, CFD, dan jalan baru yang sama. Jalur kedua dan ketiga paling banyak 1,5 kali lebih panjang dari yang pertama dan tidak lebih dari 60% sama.
 - Mode "jalan baru": muat jejak GPX dari Strava, Garmin, atau aplikasi lain, dan rute mengutamakan jalan yang belum pernah Anda lewati. Jejak dicocokkan ke jalan di browser dan hanya disimpan di perangkat. Jalan yang sudah dilewati tampil di peta sebagai garis abu tua.
 - Pilihan jam berangkat. Kalau perjalanan jatuh di CFD Dago (Minggu pertama dan ketiga, 06.00 sampai 10.00) atau Braga Beken (setiap Minggu), rute lebih suka lewat jalan yang sedang bebas kendaraan itu.
 - Cuaca selama perjalanan dari Open-Meteo: suhu (disesuaikan dengan ketinggian rute), peluang hujan, saran jam berangkat yang lebih kering, dan tawaran rute teduh kalau terasa di atas 31°C. Prakiraan diambil untuk satu titik tetap di tengah Bandung, jadi lokasi pengguna tidak dikirim ke mana pun.

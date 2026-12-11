@@ -187,7 +187,7 @@
      the graph (0.8: bike lanes) never overestimates. The path is therefore
      the same cheapest path dijkstra finds. generate() still uses dijkstra:
      it needs whole trees from the start, which A* cannot give. */
-  function dijkstraAstar(G, cost, source, target, limit) {
+  function dijkstraAstar(G, cost, source, target, limit, hScale) {
     const { n, src, dst, indptr } = G;
     const gScore = new Float64Array(n).fill(Infinity);   // best known dist (g)
     const pred = new Int32Array(n).fill(-1);
@@ -197,7 +197,8 @@
     heap.clear();
     const tlon = G.lon[target], tlat = G.lat[target];
     const tk = Math.cos((tlat * Math.PI) / 180);
-    const hs = G._minRoad * 0.999;        // 0.1% slack for the flat-earth distance
+    // the cheapest cost per metre anywhere, with 0.1% slack for the flat-earth distance
+    const hs = (hScale ?? G._minRoad) * 0.999;
     const h = (v) => hs * Math.hypot((G.lon[v] - tlon) * tk * 111320, (G.lat[v] - tlat) * 110540);
     gScore[source] = 0;
     heap.push(h(source), source);
@@ -250,8 +251,8 @@
     return Number.isFinite(dist[b]) ? pathForward(G, pred, a, b) : null;
   }
 
-  function shortestAstar(G, cost, a, b, limit) {
-    const { dist, pred } = dijkstraAstar(G, cost, a, b, limit);
+  function shortestAstar(G, cost, a, b, limit, hScale) {
+    const { dist, pred } = dijkstraAstar(G, cost, a, b, limit, hScale);
     return Number.isFinite(dist[b]) ? pathForward(G, pred, a, b) : null;
   }
 
@@ -632,6 +633,48 @@
     return chosen;
   }
 
+  /* --------------------------------------------------------- A to B */
+
+  const ALT_PENALTY = 1.6;   // cost multiplier on a found path, so the next search looks elsewhere
+  const ALT_LONGER = 1.5;    // an alternative may be at most this much longer than the best
+  const ALT_OVERLAP = 0.6;   // ...and share less than this (Jaccard) with every route kept
+
+  /* Routes from one point to another, with the same cost model as the loops (character,
+     shade, car-free streets, new streets). The first is the cheapest; each next one is
+     searched after making the streets already used dearer, and kept only if it is not
+     much longer and not mostly the same. */
+  function routeTo(G, lon, lat, lon2, lat2, mode = "balanced", nResults = 3, opts = {}) {
+    const shade = !!opts.shade, open = openEdges(G, opts.open), ridden = opts.ridden || null;
+    const cost = edgeCost(G, mode, shade, open, ridden);
+    const s = nearestNode(G, lon, lat), t = nearestNode(G, lon2, lat2);
+    if (s === t) return [];
+    if (G._minRoad === undefined) G._minRoad = G.road.reduce((a, b) => (b < a ? b : a), Infinity);
+    // every factor but the road and car-free ones is >= 1, so this keeps A* exact
+    const hScale = Math.min(G._minRoad, open.size ? OPEN_ROAD : Infinity);
+    const c = cost.slice();
+    const chosen = [];
+    let best = 0;
+    for (let k = 0; k < nResults * 4 && chosen.length < nResults; k++) {
+      const edges = shortestAstar(G, c, s, t, Infinity, hScale);
+      if (!edges) break;
+      for (const e of edges) { c[e] *= ALT_PENALTY; if (G.rev[e] >= 0) c[G.rev[e]] *= ALT_PENALTY; }
+      const len = edges.reduce((a, e) => a + G.length[e], 0);
+      if (!chosen.length) best = len;
+      else if (len > best * ALT_LONGER) continue;
+      const r = evaluate(G, edges, mode, len, 0, shade, ridden);
+      const distinct = chosen.every((o) => {
+        let inter = 0;
+        for (const key of r.keys) if (o.keys.has(key)) inter++;
+        return inter / (r.keys.size + o.keys.size - inter) < ALT_OVERLAP;
+      });
+      if (!distinct) continue;
+      r.openKm = edges.reduce((a, e) => a + (open.has(e) ? G.length[e] : 0), 0) / 1000;
+      r.to = true;
+      chosen.push(r);
+    }
+    return chosen;
+  }
+
   /* --------------------------------------------------------- presentation */
 
   function clean(name) {
@@ -766,7 +809,7 @@
     return { folded, total: d };
   }
 
-  function directions(G, edges) {
+  function directions(G, edges, to = false) {
     const name = (e) => streetName(G, e);
     const at = (e) => { const p = G.geomOff[e]; return [G.geom[2 * p] / 1e6, G.geom[2 * p + 1] / 1e6]; };
     const { folded, total: d } = movesOf(G, edges);
@@ -777,7 +820,7 @@
       steps.push({ km: mv.m / 1000, turn, text: TURN_TEXT[turn], name: mv.name, ll: mv.ll });
     }
     const e = edges[edges.length - 1], q = G.geomOff[e + 1] - 1;
-    steps.push({ km: d / 1000, turn: "arrive", text: "Tiba di titik awal", name: "", ll: [G.geom[2 * q] / 1e6, G.geom[2 * q + 1] / 1e6] });
+    steps.push({ km: d / 1000, turn: "arrive", text: to ? "Tiba di tujuan" : "Tiba di titik awal", name: "", ll: [G.geom[2 * q] / 1e6, G.geom[2 * q + 1] / 1e6] });
     return steps.map((st) => ({ ...st, km: Math.round(st.km * 1000) / 1000 }));
   }
 
@@ -803,14 +846,14 @@
       coords,
       profile: { km, m },
       streets: streetList(G, r.edges),
-      steps: directions(G, r.edges),
+      steps: directions(G, r.edges, !!r.to),
       open_km: Math.round((r.openKm || 0) * 100) / 100,
       fresh_share: r.freshShare === undefined ? null : Math.round(r.freshShare * 1000) / 1000,
       mix: composition(G, r.edges),
     };
   }
 
-  const Engine = { MODES, parse, load, generate, toDict, directions, openEdges, matchTracks, shortest, shortestAstar,
+  const Engine = { MODES, parse, load, generate, toDict, directions, openEdges, matchTracks, routeTo, shortest, shortestAstar,
     get collect() { return collect; }, set collect(v) { collect = v; }, stats };
   if (typeof module !== "undefined" && module.exports) module.exports = Engine;
   else root.Engine = Engine;

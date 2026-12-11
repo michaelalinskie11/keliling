@@ -21,6 +21,11 @@ self.onmessage = async (ev) => {
         if (routes.length) break;
       }
       self.postMessage({ type: "result", id: m.id, took: (performance.now() - t) / 1000, routes, mode: used });
+    } else if (m.type === "route") {
+      const t = performance.now();
+      const routes = Engine.routeTo(G, m.lon, m.lat, m.lon2, m.lat2, m.mode, 3, { shade: !!m.shade, open: m.open, ridden: m.fresh ? G._ridden : null })
+        .map((r) => Engine.toDict(G, r));
+      self.postMessage({ type: "result", id: m.id, took: (performance.now() - t) / 1000, routes, mode: m.mode });
     } else if (m.type === "tracks") {
       // match the rider's own GPS tracks to streets; the result stays in this worker
       G._ridden = m.pts && m.pts.length ? Engine.matchTracks(G, m.pts) : null;
